@@ -1,0 +1,8 @@
+.env
+.venv/
+.venv311/
+data/
+models/
+__pycache__/
+.pytest_cache/
+*.pyc
