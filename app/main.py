@@ -338,5 +338,5 @@ def verify(id:str,b:Verify,u=Depends(auth)):
         if not c.execute(update(users).where(users.c.id==id,users.c.role.in_(['scout','academy'])).values(verified=b.verified)).rowcount: raise HTTPException(404,'Organization not found.')
     return {'ok':True}
 @app.get('/')
-def index(): return FileResponse(Path(__file__).parent/'static'/'index.html')
+def index(): return FileResponse(Path(__file__).parent/'static'/'cue-review.html')
 app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')
