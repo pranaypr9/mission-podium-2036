@@ -107,6 +107,9 @@ async def lifespan(app):
     if stop: stop.set(); t.join(timeout=2)
 
 app=FastAPI(title='Mission Podium 2036',version='0.4.1',lifespan=lifespan)
+from .sport_endpoints import get_sport_config, get_movenet_model
+app.add_api_route("/api/sport/{sport_id}/config", get_sport_config, methods=["GET"])
+app.add_api_route("/api/model/movenet/{variant}", get_movenet_model, methods=["GET"])
 app.include_router(guardian_router)
 app.include_router(training_router)
 app.include_router(benchmark_router)
