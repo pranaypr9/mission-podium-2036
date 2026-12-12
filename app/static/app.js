@@ -7,8 +7,8 @@ let sports = [];
 let page = 'home';
 let poll = null;
 let toastTimer = null;
-let releaseTechnique = null;
-let snapshotTechnique = null;
+let releaseReview = null;
+let snapshotReview = null;
 let reportRequest = 0;
 
 const icons = {Football: '⚽', Tennis: '🎾', Athletics: '🏃', Weightlifting: '🏋', Wrestling: '🤼', Badminton: '🏸', Boxing: '🥊'};
@@ -95,7 +95,7 @@ function updateNav() {
         const athleteId = page.startsWith('athlete:') ? page.slice(8) : null;
         if (reportId) {
             const time = document.querySelector('#report-recording')?.currentTime;
-            report(reportId, time, snapshotTechnique?.()).catch(error => notice(error.message));
+            report(reportId, time, snapshotReview?.()).catch(error => notice(error.message));
         }
         else if (athleteId) athleteDetail(athleteId, false).catch(error => notice(error.message));
         else go(page);
@@ -113,9 +113,9 @@ function refreshChrome() {
 function stopPoll() {
     clearTimeout(poll);
     poll = null;
-    releaseTechnique?.();
-    releaseTechnique = null;
-    snapshotTechnique = null;
+    releaseReview?.();
+    releaseReview = null;
+    snapshotReview = null;
 }
 
 async function go(destination) {
@@ -131,6 +131,8 @@ async function go(destination) {
             else if (me.role === 'guardian') await guardianPage(true);
             else if (me.role === 'admin') await admin();
             else await discover();
+        } else if (page.startsWith('compare:')) {
+            await openComparison(page.slice(8).split(':'));
         } else if (page === 'profile') profile();
         else if (page === 'trials') await trialsPage();
         else if (page === 'training') await trainingPage();
@@ -190,7 +192,7 @@ function authForm(destination) {
         }
         action(form, async () => {
             me = await api(registering ? '/register' : '/login', 'POST', body);
-            await go('workspace');
+            await openStartPage();
         });
     };
 }
@@ -343,7 +345,7 @@ async function report(id, seconds, savedReview) {
     stopPoll();
     const request = ++reportRequest;
     page = 'report:' + id;
-    const video = await api('/videos/' + id);
+    const video = await api('/videos/' + id + '?review=true');
     if (page !== 'report:' + id || request !== reportRequest) return;
     const owner = ['athlete', 'guardian'].includes(me.role);
     let body = `<div class="row between"><div><div class="eyebrow">${t('Sports AI report')}</div>
@@ -372,15 +374,12 @@ async function report(id, seconds, savedReview) {
     }
     const result = video.result;
     const synchronized = video.playback?.synchronized !== false;
-    const overlay = synchronized && result.pose_enabled && result.technique;
-    const review = synchronized ? techniquePanel(result, id, owner) : `<section class="card">
-        <h3>${t('Technique review')}</h3><p>${t('The body dots are paused until the review video can be rebuilt.')}</p>
-        ${owner ? btn('Prepare video again', 'analyse-technique:' + id) : ''}</section>`;
+    const review = owner ? cueReviewPanel() : '';
     const biomechanics = synchronized || !result.biomechanics ? result.biomechanics
         : {...result.biomechanics, review_moments: []};
     body += `${video.error && owner ? `<p class="notice">${esc(t(video.error))}</p>` : ''}
         <div class="section panel ${owner ? 'review-layout' : ''}">
-            <div class="card"><h3>${t('Recording')}</h3>${techniquePlayer(id, overlay)}
+            <div class="card"><h3>${t('Recording')}</h3>${recordingPlayer(id, owner)}
             ${owner ? `<div class="row section">
                 ${me.role === 'athlete' ? btn(video.shared ? 'Make private' : 'Share with verified scouts', `share:${id}:${!video.shared}`) : ''}
                 ${btn('Delete recording', 'delete:' + id, 'danger')}</div>` : ''}</div>
@@ -389,7 +388,7 @@ async function report(id, seconds, savedReview) {
                 <p class="small">${t('{count} sampled frames', {count: number(result.sampled_frames)})} ·
                 ${t(result.pose_enabled ? 'Pose model enabled' : 'Pose model unavailable')}</p></div>`}
         </div>
-        ${owner && synchronized && video.playback?.variant === 'source' && result.technique
+        ${owner && video.playback?.variant === 'source'
             ? `<p class="row">${btn('Prepare smaller video', 'analyse-technique:' + id)}</p>` : ''}
         ${owner ? `<details class="card section"><summary>${t('View measurements')}</summary>` : ''}
         <div class="notice">${esc(t(result.validation))}</div>
@@ -409,9 +408,9 @@ async function report(id, seconds, savedReview) {
         ${owner ? '</details>' : ''}`;
     root.innerHTML = body;
     const cleanupPlayback = setupVideoPlayback(id, owner, video.playback);
-    const player = setupTechnique(overlay, savedReview);
-    snapshotTechnique = player?.snapshot;
-    releaseTechnique = () => {
+    const player = owner ? setupCueReview(video, savedReview) : null;
+    snapshotReview = player?.snapshot;
+    releaseReview = () => {
         player?.cleanup();
         cleanupPlayback();
     };
@@ -559,8 +558,35 @@ document.addEventListener('click', async event => {
     try {
         sports = await api('/sports');
         try { me = await api('/me'); } catch {}
-        await go(me ? 'workspace' : 'home');
+        await openStartPage();
     } catch {
         root.textContent = t('Unable to reach the server. Reload to try again.');
     }
 })();
+
+function openStartPage() {
+    const ids = new URLSearchParams(location.search).get('compare')?.split(',');
+    if (ids?.length === 2 && ids.every(id => /^[0-9a-f-]{36}$/.test(id))) {
+        return go(me ? 'compare:' + ids.join(':') : 'login');
+    }
+    return go(me ? 'workspace' : 'home');
+}
+
+async function openComparison(ids) {
+    const destination = page;
+    const recordings = await Promise.all(ids.map(id => api('/videos/' + id + '?review=true')));
+    if (page !== destination) return;
+    if (!recordings.every(video => video.status === 'complete' && video.sport === recordings[0].sport)) {
+        throw new Error(t('Video not available.'));
+    }
+    root.innerHTML = `<div class="row between"><h2>${t('Compare recordings')}</h2>${btn('Back to workspace', 'workspace')}</div>
+        <p>${t('Choose another attempt of the same move from the same camera angle.')}</p>
+        <div class="recording-comparison">${recordings.map(video => `<section class="card">
+            <h3>${esc(video.title)}</h3>
+            <video controls playsinline preload="metadata" src="/api/videos/${esc(video.id)}/file"></video>
+            <details><summary>${t('View measurements')}</summary>
+                <dl class="stats">${video.result.metrics.filter(metric => metric.value != null)
+                    .map(metric => `<div><dt>${esc(metricText(metric.label))}</dt><dd>${esc(metric.value)} ${esc(metric.unit)}</dd></div>`).join('')}
+                </dl>
+            </details></section>`).join('')}</div>`;
+}

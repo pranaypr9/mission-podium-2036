@@ -8,10 +8,13 @@ import time
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryFile
+from threading import BoundedSemaphore
 
 import cv2
 
 log = logging.getLogger('podium')
+REVIEW_CLIP_SECONDS = 4
+clip_encoder_slots = BoundedSemaphore(2)
 VIDEO_TYPES = {
     '.mp4': 'video/mp4',
     '.m4v': 'video/mp4',
@@ -48,6 +51,33 @@ def ffmpeg_binary():
         return get_ffmpeg_exe()
     except (ImportError, RuntimeError):
         return None
+
+
+def encode_review_clip(source: Path, start: float) -> bytes:
+    executable = ffmpeg_binary()
+    if not executable or not clip_encoder_slots.acquire(blocking=False):
+        raise ValueError('Clip encoder unavailable')
+    try:
+        result = subprocess.run(
+            [executable, '-hide_banner', '-loglevel', 'error', '-xerror', '-nostdin',
+             '-protocol_whitelist', 'file', '-format_whitelist', 'mov,matroska,webm,avi',
+             '-threads', '2', '-ss', f'{start:.3f}', '-i', str(source),
+             '-map', '0:v:0', '-map', '0:a:0?', '-map_metadata', '-1', '-map_chapters', '-1',
+             '-t', str(REVIEW_CLIP_SECONDS), '-filter_threads', '2',
+             '-vf', "fps=30,scale=w='min(960,iw)':h='min(540,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
+             '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast',
+             '-b:v', '1000k', '-maxrate', '1200k', '-bufsize', '1200k',
+             '-c:a', 'aac', '-ac', '2', '-b:a', '64k', '-movflags', '+frag_keyframe+empty_moov',
+             '-f', 'mp4', 'pipe:1'],
+            capture_output=True, timeout=25, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+        )
+        if result.returncode or b'moof' not in result.stdout:
+            raise ValueError('Clip encoding failed')
+        return result.stdout
+    except subprocess.TimeoutExpired as error:
+        raise ValueError('Clip encoding timed out') from error
+    finally:
+        clip_encoder_slots.release()
 
 
 def read_video_metadata(capture):

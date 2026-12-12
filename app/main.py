@@ -1,8 +1,8 @@
 import os, time, uuid, secrets, json, re, logging, threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, Request, Depends, HTTPException, UploadFile, File, Form
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, Request, Depends, HTTPException, UploadFile, File, Form, Query
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select, insert, update, delete, func, or_
@@ -10,7 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from .db import engine, init, users, sessions, videos, trials, views, guardian_accounts, discarded_videos, DATA
 from .security import hash_password, check_password, token_hash, auth, public
 from .analysis import SPORTS, analyze
-from .media import VIDEO_TYPES, browser_copy, ffmpeg_binary, prepare_video, preparing_copy
+from .media import VIDEO_TYPES, browser_copy, encode_review_clip, ffmpeg_binary, prepare_video, preparing_copy
+from .coaching import review_moments
 from .guardians import audit, guardian_access, participant, remove_discarded_files, router as guardian_router
 from .training import router as training_router
 from .benchmarks import router as benchmark_router
@@ -119,6 +120,8 @@ async def protection(request,call_next):
     res=await call_next(request)
     res.headers['X-Content-Type-Options']='nosniff'; res.headers['X-Frame-Options']='DENY'; res.headers['Referrer-Policy']='no-referrer'; res.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     if request.url.path.startswith('/api/'): res.headers['Cache-Control']='no-store'
+    elif request.url.path in ('/', '/cue-review.html', '/static/cue-review.html'):
+        res.headers['Cache-Control']='no-cache'
     return res
 class Register(BaseModel):
     name:str=Field(min_length=2,max_length=100); email:str=Field(min_length=3,max_length=254); password:str=Field(min_length=12,max_length=128); role:str; sport:str; region:str=Field(min_length=2,max_length=100); adult:bool; consent:bool
@@ -210,9 +213,10 @@ def accessible_video(id,u):
         if not owner or owner['role']!='athlete' or not owner['visible'] or not v['shared'] or v['status']!='complete': raise HTTPException(404,'Video not available.')
     return v
 @app.get('/api/videos/{id}')
-def get_video(id:str,u=Depends(auth)):
+def get_video(id:str,review:bool=False,u=Depends(auth)):
     video = accessible_video(id, u)
-    response = video_public(video, True, owner=video['owner'] == u['id'])
+    owner = video['owner'] == u['id']
+    response = video_public(video, True, owner=owner)
     file, variant = playback_file(video)
     analysis_variant = response.get('result', {}).get('analysis_variant', 'source')
     response['playback'] = {
@@ -220,6 +224,13 @@ def get_video(id:str,u=Depends(auth)):
         'mime': VIDEO_TYPES.get(file.suffix.lower(), 'application/octet-stream'),
         'synchronized': analysis_variant == variant,
     }
+    if review and (result := response.get('result')):
+        technique = result.pop('technique', {})
+        if owner:
+            response['coaching'] = {
+                'moments': review_moments(video['sport'], technique) if response['playback']['synchronized'] else [],
+                'export': u['role'] == 'athlete' and ffmpeg_binary() is not None,
+            }
     return response
 
 
@@ -250,6 +261,23 @@ def get_file(id:str,original:bool=False,download:bool=False,u=Depends(auth)):
         raise HTTPException(404, 'Video file unavailable.')
     safe_name = f'recording-{video["id"]}{path.suffix.lower()}' if download else None
     return FileResponse(path, filename=safe_name, media_type=VIDEO_TYPES.get(path.suffix.lower(), 'application/octet-stream'))
+
+
+@app.get('/api/videos/{id}/clip')
+def get_review_clip(id: str, start: float = Query(ge=0, le=180), u=Depends(auth)):
+    video = accessible_video(id, u)
+    if u['role'] != 'athlete' or video['owner'] != u['id'] or video['status'] != 'complete':
+        raise HTTPException(404, 'Video not available.')
+    path, _ = playback_file(video)
+    if not path.is_file():
+        raise HTTPException(404, 'Video file unavailable.')
+    try:
+        data = encode_review_clip(path, start)
+    except (ValueError, OSError):
+        raise HTTPException(503, 'Could not save this clip. Try again.') from None
+    return Response(data, media_type='video/mp4', headers={
+        'Content-Disposition': 'attachment; filename="technique-clip.mp4"',
+    })
 @app.put('/api/videos/{id}/share')
 def share(id:str,b:Share,u=Depends(auth)):
     require(u,'athlete')
@@ -338,5 +366,12 @@ def verify(id:str,b:Verify,u=Depends(auth)):
         if not c.execute(update(users).where(users.c.id==id,users.c.role.in_(['scout','academy'])).values(verified=b.verified)).rowcount: raise HTTPException(404,'Organization not found.')
     return {'ok':True}
 @app.get('/')
-def index(): return FileResponse(Path(__file__).parent/'static'/'cue-review.html')
+def index(): return FileResponse(Path(__file__).parent/'static'/'index.html')
+
+
+@app.get('/cue-review.html', include_in_schema=False)
+@app.get('/static/cue-review.html', include_in_schema=False)
+def old_review(): return RedirectResponse('/')
+
+
 app.mount('/static',StaticFiles(directory=Path(__file__).parent/'static'),name='static')

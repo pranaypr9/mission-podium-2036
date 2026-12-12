@@ -32,7 +32,7 @@ thead th { background: #edf4ee; color: var(--green); }
 .playback-status { display: block; margin-top: 10px; }
 #upload progress { width: 100%; accent-color: var(--green); }
 #upload-status:empty { display: none; }
-.review-layout:fullscreen, .review-layout.review-expanded {
+.review-layout.review-expanded {
     margin: 0;
     padding: clamp(10px, 2vw, 28px);
     background: #f4f6f2;
@@ -40,31 +40,29 @@ thead th { background: #edf4ee; color: var(--green); }
 }
 .review-layout.review-expanded { position: fixed; inset: 0; z-index: 20; }
 .review-expanded-page { overflow: hidden; }
-.review-layout:fullscreen .pose-stage video,
-.review-layout.review-expanded .pose-stage video { max-height: max(220px, calc(100dvh - 180px)); }
-@media (min-width: 761px) {
-    .review-layout:fullscreen > .card:first-child,
-    .review-layout.review-expanded > .card:first-child { position: sticky; top: 0; }
-}
-.pose-stage { position: relative; overflow: hidden; border-radius: 12px; background: #10251e; }
-.pose-stage video { display: block; object-fit: contain; }
-.pose-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.pose-stage canvas.marking { pointer-events: auto; cursor: crosshair; }
-.technique-review h4 { margin: 0 0 8px; }
-.review-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(95px, .55fr); gap: 12px; }
-.pose-legend { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: .85rem; }
-.pose-legend span, .pose-legend label { border-radius: 7px; padding: 6px 8px; }
-.pose-current { color: #144d98; background: #edf5ff; }
-.pose-target { color: #126334; background: #e9f7ed; }
-#technique-moments { margin-bottom: 10px; }
-.technique-review output { font-size: .85rem; }
-.technique-review details summary, details.card > summary { cursor: pointer; font-weight: 650; }
-.technique-review details[open] summary, details.card[open] > summary { margin-bottom: 10px; }
+.review-expanded .clip-stage video { max-height: max(220px, calc(100dvh - 180px)); }
+.clip-stage { position: relative; overflow: hidden; border-radius: 12px; background: #10251e; }
+.clip-stage video { display: block; object-fit: contain; }
+.clip-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.clip-review h4 { margin: 0 0 6px; }
+.clip-review [hidden], .playback-status[hidden], #video-playback-recovery[hidden] { display: none; }
+.clip-review [aria-pressed="true"] { background: var(--green); color: white; }
+.clip-tip { padding: 14px; border-radius: 10px; background: #edf4ee; }
+.clip-tip p { margin: 0 0 12px; }
+.clip-status:empty, #clip-status:empty { display: none; }
+.clip-review summary, details.card > summary { cursor: pointer; font-weight: 650; }
+.clip-review details[open] summary, details.card[open] > summary { margin-bottom: 10px; }
+.comparison-recording { grid-column: 2; grid-row: 1; }
+.review-layout:has(.comparison-recording:not([hidden])) .clip-review { grid-column: 1 / -1; grid-row: 2; }
+.recording-comparison { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.recording-comparison summary { cursor: pointer; font-weight: 650; }
 @media (max-width: 760px) {
-    .review-layout { grid-template-columns: minmax(0, 1fr); }
+    .review-layout, .recording-comparison { grid-template-columns: minmax(0, 1fr); }
     .review-layout > .card { padding: 14px; }
-    .review-layout:fullscreen .pose-stage video,
-    .review-layout.review-expanded .pose-stage video { max-height: 50dvh; }
+    .review-expanded .clip-stage video { max-height: 50dvh; }
+    .comparison-recording, .review-layout:has(.comparison-recording:not([hidden])) .clip-review {
+        grid-column: auto; grid-row: auto;
+    }
 }
 @media (max-width: 480px) {
     .load-bars { gap: 2px; }
