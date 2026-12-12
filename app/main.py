@@ -127,6 +127,7 @@ class Register(BaseModel):
     name:str=Field(min_length=2,max_length=100); email:str=Field(min_length=3,max_length=254); password:str=Field(min_length=12,max_length=128); role:str; sport:str; region:str=Field(min_length=2,max_length=100); adult:bool; consent:bool
 class Login(BaseModel):
     email:str=Field(max_length=254); password:str=Field(max_length=128)
+    role: str | None = None
 class Profile(BaseModel):
     name:str=Field(min_length=2,max_length=100); sport:str; region:str=Field(min_length=2,max_length=100); bio:str=Field(max_length=1000); visible:bool=False
 class Share(BaseModel): shared:bool
@@ -159,6 +160,8 @@ def register(b:Register):
 def login(b:Login):
     with engine.connect() as c: u=c.execute(select(users).where(users.c.email==b.email.strip().lower())).mappings().first()
     if not u or not check_password(b.password,u['password']): raise HTTPException(401,'Invalid email or password.')
+    if b.role is not None and b.role != u['role']:
+        raise HTTPException(401, 'Select the role linked to this account.')
     return login_response(u)
 @app.post('/api/logout')
 def logout(request:Request):

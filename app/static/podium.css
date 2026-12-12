@@ -1,0 +1,288 @@
+@font-face {
+    font-family: Outfit;
+    src: url(outfit.ttf) format("truetype");
+    font-weight: 100 900;
+    font-display: swap;
+}
+:root {
+    font-family: Outfit, "Segoe UI", sans-serif;
+    color: #191a1a;
+    background: #f6f6f3;
+    --line: #dededb;
+    --muted: #595c60;
+    --green: #1a1a1a;
+}
+body { --accent: #203b48; --radius: clamp(24px, 2.5vw, 40px); }
+[data-sport="Football"] { --accent: #164634; }
+[data-sport="Athletics"] { --accent: #a33924; }
+[data-sport="Boxing"] { --accent: #7e2138; }
+[data-sport="Badminton"] { --accent: #57448b; }
+[data-sport="Weightlifting"] { --accent: #6f4923; }
+[data-sport="Wrestling"] { --accent: #204887; }
+h1,h2,h3 { font-weight: 400; letter-spacing: -.042em; }
+h3 { font-size: 1.35rem; letter-spacing: -.025em; }
+button,.button { font-weight: 450; border-radius: 40px; }
+button.secondary,.button.secondary { background: #efefec; color: #202122; }
+button.ghost { color: #272727; }
+button:hover,.button:hover { filter: brightness(.91); }
+button:focus-visible,a:focus-visible,select:focus-visible,summary:focus-visible {
+    outline: 3px solid #3486fc; outline-offset: 3px;
+}
+label { font-weight: 450; font-size: .95rem; }
+input,select,textarea { color: #171719; border-color: #d6d6d6; border-radius: 14px; font-weight: 400; }
+header { background: transparent; padding: 20px 5vw; }
+.brand { font-size: clamp(18px,2vw,28px); letter-spacing: -.035em; font-weight: 400; }
+.podium-mark {
+    display: block; width: 1.6em; height: 1em; background: currentColor;
+    transform: skew(-14deg);
+    clip-path: polygon(0 100%,0 45%,29% 45%,29% 100%,35% 100%,35% 0,65% 0,65% 100%,71% 100%,71% 28%,100% 28%,100% 100%);
+}
+.language-picker span { display: none; }
+.language-picker select { border-radius: 40px; padding: 8px 12px; }
+footer { font-size: .8rem; }
+#notice { background: #19191a; border-radius: 18px; z-index: 40; }
+.guest { isolation: isolate; color: #151514; }
+.guest header { color: white; border: none; text-shadow: 0 1px 10px #0006; }
+.guest nav { width: auto; }
+.guest .language-picker select, #hero-sport {
+    background: #17171445; color: white; border: 1px solid #ffffffaf;
+    backdrop-filter: blur(12px); border-radius: 40px; cursor: pointer;
+}
+option { background: white; color: #181818; }
+.guest main {
+    display: grid; align-items: center; max-width: 1110px;
+    min-height: calc(100svh - 86px); padding: 22px 32px 56px;
+}
+.guest footer { background: #151515ad; color: white; border: none; }
+.court {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: #545740 url(sports/court.webp) center / cover;
+}
+.court img,.showcase img,.sport-hero > img { width: 100%; height: 100%; object-fit: cover; }
+.court::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(#11170c80, transparent 30%, #18190812);
+}
+#auth {
+    display: grid; grid-template-columns: 1.03fr 1fr; gap: 18px;
+    grid-template-areas: "form identity" "sport identity";
+    --pad: clamp(24px, 2.75vw, 42px);
+}
+#auth section { border-radius: var(--radius); min-width: 0; }
+.credentials {
+    grid-area: form; background: #fffdf5ad;
+    backdrop-filter: blur(28px) saturate(.8);
+    padding: var(--pad) var(--pad) 96px;
+    border: 1px solid #ffffff66;
+}
+.auth-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 28px; }
+.auth-heading h1 { font-size: clamp(32px,3.45vw,49px); margin: 0; font-weight: 330; line-height: 1.13; }
+.toggle-auth { background: #fff; color: inherit; padding: 8px 16px; flex-shrink: 0; }
+.auth-field {
+    background: #ffffff6e; border: 1px solid #ffffff80; border-radius: 60px;
+    display: flex; gap: 8px; align-items: center; margin: 12px 0; padding: 8px 12px;
+}
+.auth-field:focus-within { outline: 2px solid #171717; }
+.auth-field input { min-width: 0; padding: 6px 4px; background: transparent; border: none; outline: none; font-size: 17px; }
+.auth-field input::placeholder { color: #333; opacity: 1; }
+.field-icon,.reveal,.showcase button {
+    flex: none; width: 40px; height: 40px; display: grid; place-items: center;
+    border-radius: 50%; background: #ffffffcf; padding: 0;
+}
+.reveal { background: transparent; color: #222; }
+.reveal[aria-pressed=true] { background: white; }
+.recovery summary { list-style: none; cursor: pointer; display: inline-block; text-decoration: underline; text-underline-offset: 3px; }
+.recovery p,#guardian-signup { color: #191919; font-size: 14px; margin: 10px 0 0; }
+#auth button[type=submit] {
+    grid-area: form; position: relative; place-self: end;
+    margin: 0 var(--pad) 26px; display: flex; align-items: center;
+    justify-content: center; gap: 24px; padding: 13px 22px; font-size: 18px;
+}
+.identity {
+    grid-area: identity; background: #fff; padding: 12px var(--pad) var(--pad);
+    display: flex; flex-direction: column; overflow: hidden;
+}
+.equipment {
+    position: relative; flex: 1; min-height: 220px;
+    margin: 0 calc(12px - var(--pad)) 12px; overflow: hidden; border-radius: 26px;
+}
+.equipment img {
+    position: absolute; width: 100%; height: 100%; object-fit: contain;
+    transition: transform .4s ease-out;
+}
+.equipment::after {
+    content: ""; position: absolute; inset: 0 58% 0 0;
+    background: linear-gradient(115deg,#e4e5e550,#ffffff18);
+    backdrop-filter: blur(19px); border-radius: 24px 0 0 24px;
+}
+.identity fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+.identity legend { font-size: clamp(30px,3vw,43px); font-weight: 330; letter-spacing: -.04em; margin-bottom: 20px; }
+.role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.role-grid label {
+    position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+    border-radius: 36px; border: 1px solid #aaa; font-size: 16px; font-weight: 380;
+    min-height: 52px; cursor: pointer;
+}
+.role-grid input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.role-grid svg { flex: none; }
+.role-grid label:last-child:nth-child(odd) { grid-column: 1/-1; }
+.role-grid label:hover { background: #efefef; }
+.role-grid label:has(:checked) { background: #19191a; color: white; border-color: transparent; }
+.role-grid label:has(:focus-visible) { outline: 3px solid #3486fc; outline-offset: 2px; }
+.role-grid label:has(:checked)::after {
+    content: "✓"; margin-left: auto; background: white; color: #111; text-align: center;
+    border-radius: 50%; flex: 0 0 20px; font-size: 13px; line-height: 20px;
+}
+.showcase {
+    grid-area: sport; position: relative; isolation: isolate; overflow: hidden;
+    background: #16191d; color: #fff; padding: 28px var(--pad);
+    display: flex; flex-direction: column; justify-content: center; min-height: 198px;
+}
+.showcase img,.showcase::after { position: absolute; inset: 0; z-index: -1; }
+.showcase::after { content: ""; background: linear-gradient(90deg,#101113ee, #12131788 41%,transparent 85%); }
+.showcase h2 { font-size: clamp(28px,3.5vw,50px); margin: 6px 0 24px; font-weight: 300; }
+.slide-index { letter-spacing: .055em; font-weight: 320; }
+.showcase button { background: #1414144a; color: white; border: 1px solid #fffc; }
+.showcase button:hover { background: #ffffff40; }
+.showcase button svg { width: 18px; }
+.signup-fields { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+.signup-fields label:last-child { grid-column: 1/-1; }
+.signup-fields input,.signup-fields select { min-width: 0; background: #ffffff95; border-radius: 30px; }
+.signup .auth-heading { margin-bottom: 16px; }
+.signup .auth-heading h1 { font-size: 34px; }
+.signup .auth-field { padding: 4px 8px; }
+.signup .check { font-size: 14px; margin-top: 8px; }
+.signup .credentials { background: #fffcf3d9; }
+.signup .equipment { max-height: min(42svh,400px); }
+.signup .identity { justify-content: flex-start; grid-row: 1; }
+.signup .identity fieldset { margin-top: 24px; }
+.signup .showcase { grid-column: 1/-1; }
+.signup .showcase img { object-position: center 38%; }
+
+/* Signed-in workspace */
+body:not(.guest) { --green: var(--accent); }
+body:not(.guest) header { border: none; background: #fff; }
+body:not(.guest) nav { border-radius: 32px; gap: 6px; }
+body:not(.guest) main { max-width: 1500px; padding: 24px 5vw 60px; }
+.card { border-radius: 24px; border: 1px solid #1516160c; padding: clamp(18px,2vw,30px); }
+.card .card { background: #f7f7f5; border-radius: 18px; padding: 18px; }
+.card b,.card h3,.card summary { font-weight: 500; }
+.card b,.workspace-heading h2,.report-heading h2 { overflow-wrap: anywhere; }
+.card input:not([type=checkbox]),.card select,.card textarea { background: #fafaf9; min-width: 0; }
+.card input[type=file]::file-selector-button {
+    border: 0; border-radius: 24px; padding: 8px 14px; background: #eaeae7;
+    font: inherit; margin-right: 12px; cursor: pointer;
+}
+.subnav button { background: #fff; border: 1px solid var(--line); }
+.workspace-heading h2,.report-heading h2 { font-size: clamp(32px,3.6vw,54px); font-weight: 340; }
+.workspace-heading p { margin-bottom: 22px; }
+.workspace-heading .subnav { margin-bottom: 28px; }
+#upload,#video-list { scroll-margin-top: 140px; }
+.sport-hero {
+    min-height: clamp(430px,50vw,760px); position: relative;
+    isolation: isolate; overflow: hidden; color: white; background: var(--accent);
+    border-radius: var(--radius); margin-bottom: 44px; padding: 5% 4%;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 22px;
+}
+.sport-hero > img,.sport-hero::before { position: absolute; inset: 0; z-index: -2; }
+.sport-hero::before {
+    content: ""; z-index: -1;
+    background: linear-gradient(90deg,#080b0f9e,transparent 77%),linear-gradient(0deg,#0507146b,transparent 45%);
+}
+.sport-hero h1 {
+    font-size: clamp(64px,8vw,138px); font-weight: 280; letter-spacing: -.045em;
+    margin: 0; max-width: 100%; overflow-wrap: anywhere;
+}
+#hero-sport { position: absolute; right: 4%; top: 7%; width: auto; max-width: 40%; padding: 10px 16px; }
+.upload-link,.hero-links a,.hero-links button,.latest button {
+    display: inline-flex; align-items: center; gap: 22px; border-radius: 40px;
+    background: #ffffff20; backdrop-filter: blur(18px); border: 1px solid #ffffff85;
+    padding: 10px 20px; text-decoration: none; color: white;
+}
+.upload-link { color: #141414; background: white; padding: 15px 24px; font-size: 18px; }
+.upload-link svg { transform: rotate(-45deg); }
+.hero-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
+.latest { position: absolute; right: 4%; bottom: 9%; max-width: 40%; }
+.latest button { border-radius: 22px; padding: 18px 24px; text-align: left; max-width: 100%; }
+.latest span { overflow: hidden; }
+.latest strong { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; font-size: 21px; font-weight: 400; }
+.report-heading { background: var(--accent); color: white; padding: 30px; border-radius: 26px; }
+.report-heading > div { min-width: 0; }
+.report-heading :is(h2,p,.eyebrow) { color: white; margin-bottom: 8px; }
+.report-heading .eyebrow { font-weight: 450; }
+.clip-tip,.coach-message { background: color-mix(in srgb,var(--accent) 7%,white); border: none; border-radius: 18px; }
+.clip-review h3 { font-size: 28px; }
+.review-layout .clip-stage,.clip-stage video { border-radius: 18px; }
+:root:not([lang=en]) :is(h1,h2,h3,legend) { line-height: 1.4; letter-spacing: 0; }
+:root:not([lang=en]) .role-grid label { font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 1050px) {
+    #auth { --pad: 22px; grid-template-columns: 1fr 1fr; }
+    .role-grid label { padding: 10px; font-size: 14px; gap: 6px; }
+    .role-grid { gap: 8px; }
+    .auth-heading h1 { font-size: 31px; }
+    .role-grid label:has(:checked)::after { display: none; }
+}
+@media (max-width: 850px) {
+    .guest main { max-width: 560px; padding: 14px 18px 32px; grid-template-columns: minmax(0,1fr); }
+    .signup .identity fieldset { margin-top: 0; }
+    .auth-heading { flex-wrap: wrap; }
+    .auth-heading h1,.identity legend,.recovery { overflow-wrap: anywhere; }
+    :root:not([lang=en]) .identity legend { max-width: calc(100% - 55px); font-size: 20px; }
+    :root:not([lang=en]) .auth-heading h1 { font-size: 23px; }
+    :root:not([lang=en]) .role-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .guest header { padding: 16px 5%; gap: 6px; flex-wrap: nowrap; }
+    .guest .language-picker select { min-width: 0; font-size: 14px; max-width: 90px; padding: 7px; }
+    #auth {
+        grid-template-columns: minmax(0,1fr); gap: 12px;
+        grid-template-areas: "identity" "form" "sport";
+    }
+    .identity { padding: 14px 18px 18px; position: relative; }
+    .identity legend { margin-bottom: 12px; font-size: 27px; }
+    .identity .equipment { position: absolute; right: 12px; top: 6px; height: 46px; width: 65px; margin: 0; min-height: 0; }
+    .equipment::after { display: none; }
+    .role-grid label { min-height: 42px; font-size: 14px; }
+    .role-grid svg { width: 18px; height: 18px; }
+    .auth-heading { margin-bottom: 16px; }
+    .credentials { padding: 20px 18px 82px; }
+    .auth-field { padding: 5px 8px; }
+    #auth button[type=submit] { justify-self: stretch; margin: 0 18px 18px; }
+    .showcase { min-height: 172px; padding: 18px; }
+    .showcase h2 { margin-bottom: 16px; }
+    .brand { gap: 8px; }
+    body:not(.guest) header { gap: 12px; padding: 14px 4%; }
+    body:not(.guest) nav { width: 100%; font-size: 14px; }
+    body:not(.guest) nav button { padding: 8px 9px; }
+    body:not(.guest) nav .language-picker { margin-left: auto; }
+    body:not(.guest) main { padding: 18px 4%; }
+    .sport-hero { background: white; color: #171717; align-items: center; gap: 16px; padding: 18px; min-height: 0; margin-bottom: 24px; }
+    .sport-hero::before { display: none; }
+    .sport-hero > img { position: static; order: 3; aspect-ratio: 1.35; border-radius: 18px; object-position: 65% center; }
+    #hero-sport { position: static; color: #181818; border-color: #ccc; background: white; max-width: 100%; }
+    .sport-hero h1 { font-size: clamp(34px,13vw,78px); }
+    .hero-links,.latest { position: static; order: 4; max-width: 100%; justify-content: center; }
+    .hero-links a,.hero-links button,.latest button { background: #f0f0ee; color: #151515; padding: 10px 14px; font-size: 14px; }
+    .latest:empty { display: none; }
+    .upload-link { background: #151515; color: white; padding: 12px 20px; }
+    .report-heading { padding: 22px; }
+    .panel { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 400px) {
+    :root[lang=ta] .role-grid { grid-template-columns: 1fr; }
+    .role-grid label { font-size: 13px; }
+    .signup-fields { grid-template-columns: minmax(0,1fr); }
+    .auth-heading h1 { font-size: 26px; }
+    .identity legend { font-size: 23px; }
+    .brand { font-size: 16px; }
+    .guest main { padding-inline: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+    button,.role-grid label,.upload-link { transition: background .18s, color .18s, transform .18s; }
+    button:hover,.upload-link:hover { transform: translateY(-2px); }
+    .credentials,.identity,.sport-hero,.report-heading { animation: enter .44s ease-out; }
+    .court img,.showcase img { animation: appear .7s ease-out, drift 12s ease-out forwards; }
+    .sport-hero > img { animation: appear .5s ease-out, drift 14s ease-out forwards; }
+}
+@keyframes appear { from { opacity: 0; } }
+@keyframes enter { from { opacity: .3; transform: translateY(10px); } }
+@keyframes drift { from { transform: scale(1.06); } to { transform: scale(1); } }

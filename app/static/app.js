@@ -85,7 +85,7 @@ function uploadRecording(form, data) {
 function updateNav() {
     nav.innerHTML = me
         ? btn('Workspace', 'workspace', 'ghost') + btn('Profile', 'profile', 'ghost') + btn('Sign out', 'logout')
-        : btn('Sign in', 'login', 'ghost') + btn('Join the mission', 'register', 'primary');
+        : '';
     nav.innerHTML += `<label class="language-picker"><span>${t('Language')}</span><select id="language"
         aria-label="${t('Language')}">${choiceOptions({en: 'English', hi: 'हिन्दी', ta: 'தமிழ்'}, locale)}</select></label>`;
     document.querySelector('#language').onchange = event => {
@@ -105,7 +105,6 @@ function updateNav() {
 function refreshChrome() {
     document.documentElement.lang = locale;
     document.querySelector('.brand').setAttribute('aria-label', t('Mission Podium home'));
-    document.querySelector('.brand small').textContent = t('Grassroots to global glory');
     document.querySelector('#footer-credit').textContent = t('MISSION PODIUM 2036 · Independent sports technology initiative');
     document.querySelector('#footer-note').textContent = t('Independent of the IOC, SAI and sporting federations.');
 }
@@ -120,11 +119,13 @@ function stopPoll() {
 
 async function go(destination) {
     stopPoll();
+    clearInterval(showcaseTimer);
     page = destination;
+    document.body.classList.toggle('guest', !me);
+    document.body.dataset.sport = me?.sport || featuredSport;
     updateNav();
     try {
-        if (page === 'home') home();
-        else if (page === 'login' || page === 'register') authForm(page);
+        if (!me && (page === 'login' || page === 'register')) authForm(page);
         else if (!me) return go('login');
         else if (page === 'workspace') {
             if (me.role === 'athlete') await athleteWorkspace();
@@ -145,56 +146,6 @@ async function go(destination) {
         root.innerHTML = `<div class="card"><h2>${t('Unable to load')}</h2><p class="error">${esc(error.message)}</p>
             ${btn('Return to workspace', 'workspace')}</div>`;
     }
-}
-
-function home() {
-    root.innerHTML = `<section class="hero"><div class="eyebrow">${t("India's next generation of athletes")}</div>
-        <h1>${t('Talent is everywhere.')}<br>${t('Opportunity should be too.')}</h1>
-        <p>${t('Mission Podium 2036 connects grassroots athletes with verified sporting opportunities through video analysis and equitable scouting.')}</p>
-        <div class="row">${btn('Start your journey', me ? 'workspace' : 'register', 'primary')}
-        ${me ? '' : btn('Sign in', 'login', 'primary')}</div></section>
-        <section class="section"><h2>${t('Sports')}</h2><div class="grid">
-        ${sports.map(s => `<article class="card"><span class="sport-icon" aria-hidden="true">${icons[s.name]}</span>
-            <h3>${esc(t(s.name))}</h3><p>${esc(t(s.mode))}</p></article>`).join('')}</div></section>
-        <section class="section grid">
-            <div class="card"><h3>${t('Video technique review')}</h3><p>${t('Review what your recordings show with pose measurements and timestamps when enough joints are visible.')}</p></div>
-            <div class="card"><h3>${t('Training and recovery')}</h3><p>${t('Track training, review endurance trends and get coaching tasks based on your goal.')}</p></div>
-            <div class="card"><h3>${t('Verified scouting')}</h3><p>${t('Adult athletes can choose to share recordings and receive trial invitations. Guardians manage private youth workspaces.')}</p></div>
-        </section>`;
-}
-
-function authForm(destination) {
-    const registering = destination === 'register';
-    root.innerHTML = `<div class="card form"><h2>${t(registering ? 'Create your account' : 'Welcome back')}</h2>
-        <form id="auth" class="stack">
-        ${registering ? `<label>${t('Full name')}<input name="name" required maxlength="100" autocomplete="name"></label>
-            <label>${t('Account type')}<select name="role">${choiceOptions({athlete: roles.athlete, guardian: roles.guardian, scout: roles.scout, academy: roles.academy})}</select></label>
-            <label>${t('Primary sport')}<select name="sport">${options()}</select></label>
-            <label>${t('District or state')}<input name="region" required maxlength="100"></label>` : ''}
-        <label>${t('Email')}<input name="email" type="email" required autocomplete="email"></label>
-        <label>${t('Password')}<input name="password" type="password" required minlength="${registering ? 12 : 1}"
-            maxlength="128" autocomplete="${registering ? 'new-password' : 'current-password'}"></label>
-        ${registering ? `<label class="check"><input type="checkbox" name="adult" required> ${t('I am 18 or older.')}</label>
-            <label class="check"><input type="checkbox" name="consent" required> ${t('I consent to processing my account information.')}</label>
-            <p id="guardian-signup" class="small" hidden>${t('Register with your own name and email. An administrator verifies guardianship before you can create youth records.')}</p>` : ''}
-        <button>${t(registering ? 'Create account' : 'Sign in')}</button></form><div class="divider"></div>
-        ${btn(registering ? 'Already registered? Sign in' : 'New here? Create account', registering ? 'login' : 'register', 'ghost')}</div>`;
-    const form = document.querySelector('#auth');
-    if (registering) form.elements.role.onchange = () => {
-        document.querySelector('#guardian-signup').hidden = form.elements.role.value !== 'guardian';
-    };
-    form.onsubmit = event => {
-        event.preventDefault();
-        const body = Object.fromEntries(new FormData(form));
-        if (registering) {
-            body.adult = Boolean(body.adult);
-            body.consent = Boolean(body.consent);
-        }
-        action(form, async () => {
-            me = await api(registering ? '/register' : '/login', 'POST', body);
-            await openStartPage();
-        });
-    };
 }
 
 async function action(form, run) {
@@ -241,10 +192,10 @@ function profile() {
 }
 
 async function athleteWorkspace() {
-    const list = await api('/videos');
+    let list = await api('/videos');
     if (page !== 'workspace') return;
     const youth = me.role === 'guardian';
-    root.innerHTML = workspaceHead(youth ? 'Private youth workspace' : 'Your performance centre',
+    root.innerHTML = sportHero() + workspaceHead(youth ? 'Private youth workspace' : 'Your performance centre',
         youth ? 'Manage recordings and training for the athlete in your care.' : 'Review recordings and manage scouting access.') + `
         <div class="panel"><section class="card"><h3>${t('Upload a sports recording')}</h3>
         <p class="small">${t('Up to 150 MB and 180 seconds. Use a stable, solo full-body view.')}</p>
@@ -265,9 +216,14 @@ async function athleteWorkspace() {
         <div id="video-list" class="stack"></div></section></div>`;
     const form = document.querySelector('#upload');
     const guide = () => {
+        updateSportHero(form.elements.sport.value, list);
         document.querySelector('#guidance').textContent = t(sports.find(s => s.name === form.elements.sport.value)?.guidance || '');
     };
     form.elements.sport.onchange = guide;
+    document.querySelector('#hero-sport').onchange = event => {
+        form.elements.sport.value = event.target.value;
+        guide();
+    };
     guide();
     form.onsubmit = event => {
         event.preventDefault();
@@ -281,10 +237,13 @@ async function athleteWorkspace() {
             await report(video.id);
         });
     };
-    renderVideos(list);
+    renderVideos(list, latest => {
+        list = latest;
+        updateLatestRecording(form.elements.sport.value, list);
+    });
 }
 
-function renderVideos(list) {
+function renderVideos(list, onRefresh) {
     const el = document.querySelector('#video-list');
     if (!el) return;
     el.innerHTML = list.length ? list.map(video => `<div class="card metriccard">
@@ -295,7 +254,10 @@ function renderVideos(list) {
         poll = setTimeout(async () => {
             try {
                 const latest = await api('/videos');
-                if (page === 'workspace') renderVideos(latest);
+                if (page === 'workspace' && el.isConnected) {
+                    onRefresh(latest);
+                    renderVideos(latest, onRefresh);
+                }
             } catch (error) { notice(error.message); }
         }, 2500);
     }
@@ -347,8 +309,9 @@ async function report(id, seconds, savedReview) {
     page = 'report:' + id;
     const video = await api('/videos/' + id + '?review=true');
     if (page !== 'report:' + id || request !== reportRequest) return;
+    document.body.dataset.sport = video.sport;
     const owner = ['athlete', 'guardian'].includes(me.role);
-    let body = `<div class="row between"><div><div class="eyebrow">${t('Sports AI report')}</div>
+    let body = `<div class="row between report-heading"><div><div class="eyebrow">${t('Sports AI report')}</div>
         <h2>${esc(video.title)}</h2><p>${esc(t(video.sport))} · ${badge(video.status)}</p></div>
         ${btn('Back to workspace', 'workspace')}</div>`;
     if (['queued', 'processing'].includes(video.status)) {
@@ -511,7 +474,8 @@ document.addEventListener('click', async event => {
             case 'logout':
                 await api('/logout', 'POST');
                 me = null;
-                await go('home');
+                selectedRole = 'athlete';
+                await go('login');
                 break;
             case 'report': await report(id, value ? Number(value) : undefined); break;
             case 'athlete': await athleteDetail(id); break;
@@ -569,7 +533,7 @@ function openStartPage() {
     if (ids?.length === 2 && ids.every(id => /^[0-9a-f-]{36}$/.test(id))) {
         return go(me ? 'compare:' + ids.join(':') : 'login');
     }
-    return go(me ? 'workspace' : 'home');
+    return go(me ? 'workspace' : 'login');
 }
 
 async function openComparison(ids) {
