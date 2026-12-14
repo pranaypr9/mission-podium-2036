@@ -58,5 +58,22 @@ coach_goals = Table(
     Column('owner', ForeignKey('users.id'), primary_key=True),
     Column('goal', String(20), nullable=False),
 )
+athlete_profiles = Table(
+    'athlete_profiles', meta,
+    Column('owner', ForeignKey('users.id'), primary_key=True),
+    Column('date_of_birth', String(10)),
+    Column('gender', String(30)),
+    Column('state', String(100)),
+    Column('district', String(100)),
+    Column('height_cm', Float),
+    Column('weight_kg', Float),
+    Column('experience', String(40)),
+    Column('competition_level', String(40)),
+    Column('bio', Text, nullable=False, default=''),
+    Column('profile_picture', String(255)),
+    Column('sport_profiles', Text, nullable=False, default='{}'),
+    Column('profile_completed', Boolean, nullable=False, default=False),
+    Column('updated', Float, nullable=False),
+)
 
 def init(): meta.create_all(engine)

@@ -198,6 +198,39 @@ def test_training_endurance_coaching_and_olympic_comparison():
         assert client.delete('/api/training/sessions/' + entry.json()['id'], headers=H).status_code == 404
 
 
+def test_dynamic_athlete_profiles_preserve_sports_and_persist():
+    with TestClient(app) as client:
+        assert register(client, 'profile-athlete', sport='Football').status_code == 200
+        schemas = client.get('/api/athlete/schemas').json()
+        assert set(schemas['sports']) == {'Football','Tennis','Boxing','Athletics','Weightlifting','Badminton','Wrestling'}
+        profile = {
+            'name': 'Profile Athlete', 'sport': 'Football', 'region': 'Lucknow',
+            'bio': 'School football player', 'visible': True,
+            'date_of_birth': '2000-06-15', 'gender': 'Male', 'state': 'Uttar Pradesh',
+            'district': 'Lucknow', 'height_cm': 178, 'weight_kg': 72,
+            'experience': '1–2 years', 'competition_level': 'School',
+            'sport_profiles': {'Football': {
+                'primary_position': 'Central Midfielder (CM)', 'preferred_foot': 'Right',
+                'playing_style': 'Balanced', 'playing_format': '11v11',
+            }},
+        }
+        response = client.put('/api/me', headers=H, json=profile)
+        assert response.status_code == 200, response.text
+        assert response.json()['profile_completed'] is True
+        assert response.json()['sport_profile']['primary_position'] == 'Central Midfielder (CM)'
+
+        profile['sport'] = 'Athletics'
+        profile['sport_profiles']['Athletics'] = {
+            'discipline': 'Sprints', 'event': '100m',
+            'personal_best': '11.20 s', 'dominant_limb': 'Right',
+        }
+        switched = client.put('/api/me', headers=H, json=profile)
+        assert switched.status_code == 200, switched.text
+        saved = client.get('/api/me').json()
+        assert saved['sport'] == 'Athletics'
+        assert saved['sport_profile']['event'] == '100m'
+        assert saved['sport_profiles']['Football']['preferred_foot'] == 'Right'
+
 def test_guardian_verification_consent_and_withdrawal():
     with TestClient(app) as client:
         response = register(client, 'guardian', 'guardian')

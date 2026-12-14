@@ -6,8 +6,13 @@ let showcaseTimer;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const lineIcons = {
+    upload: 'M12 16V3m-6 6 6-6 6 6M3 15v4q0 2 2 2h14q2 0 2-2v-4',
+    library: 'M4 6h16q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM6 3h12M10 10v7l6-3.5z',
+    edit: 'm4 16 12-12 4 4-12 12-5 1zM14 6l4 4',
     athlete: 'M15 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0 M5 10l3-4 6 2 2 4h5 M13 8l-4 6 6 2-1 6 M9 14l-3 5-4 1',
     guardian: 'M10 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M1 20v-2a6 5 0 0 1 12 0v2 M20 9a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M15 14q7-2 7 6',
+    coach: 'M8 4H3v4q0 5 6 5m7-9h5v4q0 5-6 5M7 3h10v7a5 5 0 0 1-10 0ZM12 15v6m-5 0h10',
+    sponsor: 'M3 7h18v14H3zM8 7V3h8v4M3 11l9 4 9-4M12 13v4',
     scout: 'M16 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M14 15l7 7',
     academy: 'M1 9l11-5 11 5-11 5z M6 12v5q6 5 12 0v-5 M22 10v7',
     admin: 'M12 2q4 3 9 3v6q0 7-9 11-9-4-9-11V5q5 0 9-3z',
@@ -120,7 +125,8 @@ function authForm(destination) {
         }
         action(form, async () => {
             me = await api(registering ? '/register' : '/login', 'POST', body);
-            await openStartPage();
+            if (registering && me.role === 'athlete') await go('profile');
+            else await openStartPage();
         });
     };
 }
@@ -184,35 +190,50 @@ function setupShowcase(form, registering) {
     gear.onpointerleave = () => gear.querySelector('img').style.transform = '';
 }
 
-function sportHero() {
+function sportHero(youth, passport) {
     return `<section class="sport-hero">
-        <img alt="">
-        <select id="hero-sport" aria-label="${t('Primary sport')}">${options(me.sport)}</select>
-        <h1></h1>
-        <a class="upload-link" href="#upload">${t('Upload video')}${symbol('arrow')}</a>
-        <div class="hero-links">
-            ${btn('Training', 'training')}<a href="#video-list">${t('My recordings')}</a>
+        <div class="arena-top">
+            ${workspaceLinks()}
+            ${youth ? '' : `<button class="edit-athlete" data-action="profile">${symbol('edit')}${t('Edit profile')}</button>`}
         </div>
-        <div class="latest"></div>
+        <div class="arena-intro">
+            <h1>${t(youth ? 'Private youth workspace' : 'Performance centre')}</h1>
+            ${youth ? `<p>${t('Manage recordings and training for the athlete in your care.')}</p>` : passport}
+            <a class="upload-link" href="#upload">${symbol('upload')}${t('Upload video')}</a>
+        </div>
+        <div class="arena-stage">
+            <img class="arena-gear" alt="">
+            <div class="sport-switch">
+                <button data-cycle="-1" aria-label="${t('Previous sport')}">${symbol('previous')}</button>
+                <select id="hero-sport" aria-label="${t('Sport')}">${options(me.sport)}</select>
+                <button data-cycle="1" aria-label="${t('Next sport')}">${symbol('next')}</button>
+            </div>
+        </div>
+        <div class="arena-summary">
+            <a href="#video-list">${t('My recordings')}${symbol('arrow')}<strong id="recording-total"></strong></a>
+            ${youth ? '' : `<div>${t('Recorded profile views')}<strong>${number(me.exposures || 0)}</strong></div>`}
+            <div class="latest"></div>
+        </div>
     </section>`;
 }
 
 function updateSportHero(sport, list) {
-    const hero = root.querySelector('.sport-hero');
     document.body.dataset.sport = sport;
-    hero.querySelector('h1').textContent = t(sport);
     const image = new Image();
     image.alt = '';
-    image.src = sportPhoto(sport);
-    hero.querySelector('img').replaceWith(image);
-    hero.querySelector('select').value = sport;
+    image.className = 'arena-gear';
+    image.src = sportPhoto(sport, true);
+    root.querySelector('.arena-gear').replaceWith(image);
+    root.querySelector('#hero-sport').value = sport;
     updateLatestRecording(sport, list);
 }
 
 function updateLatestRecording(sport, list) {
+    root.querySelector('#recording-total').textContent = number(list.length);
     const recent = list.find(video => video.sport === sport && video.status === 'complete');
     root.querySelector('.latest').innerHTML = recent
         ? `<button type="button" data-action="report:${esc(recent.id)}">
+            <img src="${esc(sportPhoto(sport))}" alt="">
             <span>${t('Watch and improve')}<strong>${esc(recent.title)}</strong></span>${symbol('arrow')}</button>`
         : '';
 }

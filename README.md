@@ -102,6 +102,38 @@ Training and recovery records are self-reported. Recovery monitoring supports sy
 
 Before public launch, validate the measurements on representative sports footage and establish safeguarding and privacy procedures for the operating jurisdiction. Guardian verification is manual and requires an operator to perform the underlying checks. Additional launch work includes account verification and recovery, independent security review, retention and export policies, production storage and worker scaling, quotas, monitoring, backups, load testing and HTTPS.
 
+## Sports network
+
+Restart the application after updating. Startup creates the network tables alongside the existing accounts and recordings. Existing accounts start outside the network. Adult athletes can select **Home** and join. Admins must verify scouts, academies, coaches and sponsors before they can join. Guardian workspaces remain separate.
+
+- **Home** shows updates from members. The For you feed gives extra weight to recent updates from connections, followed accounts and the same sport. Following and Latest offer alternative views.
+- **My network** lets members find people, follow them and exchange connection requests. Accepted connections can message each other. Disconnecting prevents both members from accessing the thread until they reconnect. Open chats refresh every five seconds.
+- **Opportunities** lets verified professionals post trials, jobs, tournaments, scholarships and sponsorships. Members can apply with their network profile or withdraw. Publishers can review applicants and close listings. Trial invitations remain separate.
+- **Network profile** shows published highlights and achievements. Verified coaches can endorse connected athletes. Admins can verify or revoke achievement claims after reviewing evidence.
+- **Performance Centre** handles video upload and analysis. Select **Post to network** on a completed report to publish the recording with a caption. This shares the video with all network members. Analysis and scout access remain separate. Making a recording private removes associated network posts and their interactions.
+- **Pause network profile** hides activity until rejoining. Pausing retains data. Delete individual posts to remove them permanently.
+
+### Explore and compete
+
+On mobile use **Explore**. On larger screens use the second navigation row.
+
+- **Reels** previews up to 30 seconds of a published recording. Open the original post to see the full recording. **Stories** expire from the network after 24 hours. Expiry hides the post and media but does not purge stored files.
+- **Communities** groups the shared feed by sport. Join a sport to follow its discussions. Use **Saved** for private bookmarks. Include a hashtag or a member’s displayed @code in a post to link to a topic or profile.
+- **Passport** supports network-specific portrait and cover images, a trophy cabinet, a QR code and a printable sports CV. Links require membership. A QR generated at 127.0.0.1 points back to the scanning device. Use a reachable deployment address for sharing across devices.
+- **Road to 2036** tracks private milestones, consecutive training days, badges and tournament registrations. **Challenges** compares training days and completed practice recordings for the current week starting Monday in India. Counts measure participation. Joining the leaderboard shares district and weekly totals. Accepting a challenge shares totals with the other athlete.
+- **Talent map** is an opt-in schematic by state or union territory. Organiser locations group opportunities. Leaving the map also leaves rankings. **Matches** uses sport and region. **Scout mode** compares shortlisted profiles, awards and published footage. Trial invitations require scouting visibility.
+- **Offers** records sponsorship proposals and responses without payment processing. Verified organisers can add fixtures to tournament listings. Members register and cancel through **Tournaments**.
+- **Messages** refreshes every two seconds while a thread is open. Typing, chat presence, read status and photo attachments are available to connected members. Notifications refresh every ten seconds while the app is visible.
+- Report posts or profiles for admin review. Blocking removes the social connection, proposals and challenges and prevents network access between the two members. Manage blocks under **Privacy**. Review reports and suspend or restore network access in the admin workspace. Scouting and trial permissions remain separate.
+
+### Training studio
+
+Open a completed athlete recording in **Performance Centre**. Automatic highlights use detected review moments or the largest changes between frames. The latter can reflect camera motion. Ghost training overlays two attempts in the same sport with a manual time offset. Use a consistent camera position.
+
+The recording assistant provides local answers using stored analysis. Optional AI ranking uses Ollama on the server at 127.0.0.1:11434 with `qwen2.5:0.5b`. The server checks for this model without downloading it. When enabled, the model chooses from recorded observations or verified achievements. Review the editable CV before printing. Raw video stays out of model prompts.
+
+The network is designed for a small deployment. The feed and directory currently load all visible entries. Before a public rollout, add pagination, abuse controls, a media retention policy and storage limits.
+
 ## Tests
 
 ```sh
@@ -110,6 +142,7 @@ python -m pytest -q
 node --check app/static/app.js
 node --check app/static/features.js
 node --check app/static/i18n.js
+node --check app/static/network.js
 ```
 
 The tests use a temporary SQLite database and synthetic 144p video. They cover video processing and sharing, scouting and trials, joint calculations, training and recovery, benchmark comparisons, and protection and deletion of youth records. See `VERIFICATION.md` for delivery-environment results.

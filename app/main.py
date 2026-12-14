@@ -7,15 +7,23 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select, insert, update, delete, func, or_
 from sqlalchemy.exc import IntegrityError
-from .db import engine, init, users, sessions, videos, trials, views, guardian_accounts, discarded_videos, DATA
+from typing import Optional
+from datetime import date
+from .db import engine, init, users, sessions, videos, trials, views, guardian_accounts, discarded_videos, athlete_profiles, DATA
 from .security import hash_password, check_password, token_hash, auth, public
+from .athlete_profiles import (
+    SPORT_SCHEMAS, ATHLETICS_EVENTS, EXPERIENCE_OPTIONS, COMPETITION_OPTIONS,
+    age_from_birth, load_sport_profiles, validate_sport_profile,
+)
 from .analysis import SPORTS, analyze
 from .media import VIDEO_TYPES, browser_copy, encode_review_clip, ffmpeg_binary, prepare_video, preparing_copy
 from .coaching import review_moments
 from .guardians import audit, guardian_access, participant, remove_discarded_files, router as guardian_router
+from . import network, assistant
 from .training import router as training_router
 from .benchmarks import router as benchmark_router
 log=logging.getLogger('podium'); FILES=DATA/'videos'; FILES.mkdir(exist_ok=True)
+PROFILE_PHOTOS=DATA/'profile_photos'; PROFILE_PHOTOS.mkdir(exist_ok=True)
 SECURE=os.getenv('SECURE_COOKIES','0')=='1'; MAX_BYTES=int(os.getenv('MAX_UPLOAD_MB','150'))*1024*1024
 
 def uid(): return str(uuid.uuid4())
@@ -27,11 +35,16 @@ def scout(u):
     require(u,'scout','academy')
     if not u['verified']: raise HTTPException(403,'An administrator must verify your organization first.')
 def clean(s): return s.strip()
+def with_membership(profile):
+    with engine.connect() as c:
+        profile['network_active'] = bool(network.member(c, profile['id']))
+    return profile
+
 def login_response(u):
     token=secrets.token_urlsafe(32)
     with engine.begin() as c:
         c.execute(delete(sessions).where(sessions.c.expires<time.time())); c.execute(insert(sessions).values(token=token_hash(token),user_id=u['id'],expires=time.time()+86400*7))
-    res=JSONResponse(public(u)); res.set_cookie('podium_session',token,httponly=True,secure=SECURE,samesite='strict',max_age=86400*7,path='/'); return res
+    res=JSONResponse(with_membership(public(u))); res.set_cookie('podium_session',token,httponly=True,secure=SECURE,samesite='strict',max_age=86400*7,path='/'); return res
 
 def withdrawn(id):
     with engine.connect() as c:
@@ -111,6 +124,9 @@ app=FastAPI(title='Mission Podium 2036',version='0.4.1',lifespan=lifespan)
 from .sport_endpoints import get_sport_config, get_movenet_model
 app.add_api_route("/api/sport/{sport_id}/config", get_sport_config, methods=["GET"])
 app.add_api_route("/api/model/movenet/{variant}", get_movenet_model, methods=["GET"])
+app.include_router(assistant.router)
+app.include_router(network.router)
+app.include_router(network.arena.router)
 app.include_router(guardian_router)
 app.include_router(training_router)
 app.include_router(benchmark_router)
@@ -129,11 +145,57 @@ class Login(BaseModel):
     email:str=Field(max_length=254); password:str=Field(max_length=128)
     role: str | None = None
 class Profile(BaseModel):
-    name:str=Field(min_length=2,max_length=100); sport:str; region:str=Field(min_length=2,max_length=100); bio:str=Field(max_length=1000); visible:bool=False
+    name:str=Field(min_length=2,max_length=100)
+    sport:str
+    region:str=Field(min_length=2,max_length=100)
+    bio:str=Field(default='',max_length=250)
+    visible:bool=False
+    date_of_birth:Optional[str]=None
+    gender:Optional[str]=None
+    state:Optional[str]=None
+    district:Optional[str]=None
+    height_cm:Optional[float]=None
+    weight_kg:Optional[float]=None
+    experience:Optional[str]=None
+    competition_level:Optional[str]=None
+    sport_profiles:Optional[dict]=None
 class Share(BaseModel): shared:bool
 class Trial(BaseModel): athlete:str; title:str=Field(min_length=3,max_length=150); details:str=Field(min_length=10,max_length=3000)
 class Decision(BaseModel): status:str
 class Verify(BaseModel): verified:bool
+
+def profile_row(user_id):
+    with engine.connect() as c:
+        return c.execute(select(athlete_profiles).where(athlete_profiles.c.owner==user_id)).mappings().first()
+
+def complete_public_profile(user, include_private=False):
+    result = public(user)
+    if user['role'] not in ('athlete', 'guardian'):
+        return result
+    profile = profile_row(user['id'])
+    if not profile:
+        return result
+    birth = profile['date_of_birth'] if include_private else None
+    sports = load_sport_profiles(profile['sport_profiles'])
+    sport_data = sports.get(user['sport'], {})
+    result.update({
+        'date_of_birth': birth,
+        'age': age_from_birth(profile['date_of_birth']),
+        'gender': profile['gender'],
+        'state': profile['state'] or user['region'],
+        'district': profile['district'],
+        'height_cm': profile['height_cm'],
+        'weight_kg': profile['weight_kg'],
+        'experience': profile['experience'],
+        'competition_level': profile['competition_level'],
+        'profile_picture': profile['profile_picture'],
+        'profile_completed': bool(profile['profile_completed']),
+        'sport_profiles': sports if include_private else {user['sport']: sport_data},
+        'sport_profile': sport_data,
+    })
+    if profile['bio']:
+        result['bio'] = profile['bio']
+    return result
 @app.get('/api/health')
 def health():
     with engine.connect() as c: c.execute(select(func.count()).select_from(users)).scalar()
@@ -141,16 +203,29 @@ def health():
             'browser_video_encoder_present': ffmpeg_binary() is not None}
 @app.get('/api/sports')
 def sports(): return [{'name':k,'mode':v[0],'guidance':v[1]} for k,v in SPORTS.items()]
+@app.get('/api/athlete/schemas')
+def athlete_schemas():
+    return {
+        'sports': SPORT_SCHEMAS,
+        'athletics_events': ATHLETICS_EVENTS,
+        'experience': EXPERIENCE_OPTIONS,
+        'competition_level': COMPETITION_OPTIONS,
+    }
 @app.post('/api/register',status_code=201)
 def register(b:Register):
     email=b.email.strip().lower()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or not clean(b.name) or not clean(b.region): raise HTTPException(422,'Enter valid name, email and region.')
-    if b.role not in ('athlete','scout','academy','guardian') or b.sport not in SPORTS: raise HTTPException(422,'Choose a supported role and sport.')
+    if b.role not in ('athlete','guardian',*network.PROS) or b.sport not in SPORTS: raise HTTPException(422,'Choose a supported role and sport.')
     if not b.adult or not b.consent: raise HTTPException(422,'An adult must register and consent to account processing.')
     u=dict(id=uid(),email=email,password=hash_password(b.password),name=clean(b.name),role=b.role,sport=b.sport,region=clean(b.region),bio='',verified=False,visible=False,exposures=0,created=time.time())
     try:
         with engine.begin() as c:
             c.execute(insert(users).values(**u))
+            if b.role == 'athlete':
+                c.execute(insert(athlete_profiles).values(
+                    owner=u['id'], state=clean(b.region), district='', bio='', sport_profiles='{}',
+                    profile_completed=False, updated=u['created'],
+                ))
             if b.role == 'guardian':
                 c.execute(insert(guardian_accounts).values(owner=u['id'], verification='pending', updated=u['created']))
                 audit(c, u['id'], u['id'], 'requested')
@@ -168,14 +243,128 @@ def logout(request:Request):
     with engine.begin() as c: c.execute(delete(sessions).where(sessions.c.token==token_hash(request.cookies.get('podium_session',''))))
     res=JSONResponse({'ok':True}); res.delete_cookie('podium_session',path='/'); return res
 @app.get('/api/me')
-def me(u=Depends(auth)): return public(u)
+def me(u=Depends(auth)): return with_membership(complete_public_profile(u, include_private=True))
 @app.put('/api/me')
 def profile(b:Profile,u=Depends(auth)):
     if b.sport not in SPORTS or not clean(b.name) or not clean(b.region): raise HTTPException(422,'Invalid profile.')
-    with engine.begin() as c: c.execute(update(users).where(users.c.id==u['id']).values(name=clean(b.name),sport=b.sport,region=clean(b.region),bio=b.bio if u['role']!='guardian' else '',visible=b.visible and u['role']=='athlete'))
-    return public(row(users,u['id']))
+    if u['role'] in network.PROS:
+        with engine.begin() as c:
+            c.execute(update(users).where(users.c.id==u['id']).values(
+                name=clean(b.name), sport=b.sport, region=clean(b.region), bio=b.bio,
+                verified=users.c.verified if clean(b.name)==u['name'] else False))
+        return public(row(users,u['id']))
+    if u['role'] not in ('athlete','guardian'): raise HTTPException(403,'Only athletes and guardians can update this profile.')
+    if b.date_of_birth:
+        try:
+            dob=date.fromisoformat(b.date_of_birth)
+            b.date_of_birth=dob.isoformat()
+        except ValueError: raise HTTPException(422,'Enter a valid date of birth.')
+        if dob >= date.today(): raise HTTPException(422,'Date of birth must be in the past.')
+    if b.height_cm is not None and not 30 <= b.height_cm <= 250:
+        raise HTTPException(422,'Enter a height between 30 and 250 cm.')
+    if b.weight_kg is not None and not 20 <= b.weight_kg <= 300:
+        raise HTTPException(422,'Enter a weight between 20 and 300 kg.')
+    if b.experience is not None and b.experience not in EXPERIENCE_OPTIONS:
+        raise HTTPException(422,'Choose a valid playing experience.')
+    if b.competition_level is not None and b.competition_level not in COMPETITION_OPTIONS:
+        raise HTTPException(422,'Choose a valid competition level.')
+    existing=profile_row(u['id'])
+    existing_sports=load_sport_profiles(existing['sport_profiles']) if existing else {}
+    if b.sport_profiles:
+        new_sports=dict(existing_sports)
+        for sport,data in b.sport_profiles.items():
+            if sport not in SPORTS: raise HTTPException(422,'Choose a supported sport.')
+            try:
+                new_sports[sport]=validate_sport_profile(sport,data)
+            except ValueError as error: raise HTTPException(422,str(error))
+    else:
+        new_sports=existing_sports
+    try:
+        current=validate_sport_profile(b.sport, new_sports.get(b.sport, {})) if b.sport_profiles and b.sport in new_sports else None
+    except ValueError as error:
+        raise HTTPException(422,str(error))
+    with engine.begin() as c:
+        c.execute(update(users).where(users.c.id==u['id']).values(
+            name=clean(b.name),sport=b.sport,region=clean(b.region),
+            bio=b.bio if u['role']!='guardian' else '',
+            visible=b.visible and u['role']=='athlete',
+        ))
+        values=dict(
+            date_of_birth=b.date_of_birth or (existing['date_of_birth'] if existing else None),
+            gender=b.gender or (existing['gender'] if existing else None),
+            state=b.state or clean(b.region),
+            district=b.district or (existing['district'] if existing else ''),
+            height_cm=b.height_cm if b.height_cm is not None else (existing['height_cm'] if existing else None),
+            weight_kg=b.weight_kg if b.weight_kg is not None else (existing['weight_kg'] if existing else None),
+            experience=b.experience or (existing['experience'] if existing else None),
+            competition_level=b.competition_level or (existing['competition_level'] if existing else None),
+            bio=b.bio if u['role']!='guardian' else '',
+            sport_profiles=json.dumps(new_sports,ensure_ascii=False),
+            updated=time.time(),
+        )
+        values['profile_completed']=bool(
+            values['date_of_birth'] and values['state'] and values['district']
+            and values['height_cm'] and values['weight_kg']
+            and values['experience'] and values['competition_level']
+            and b.sport in new_sports
+        )
+        if existing:
+            c.execute(update(athlete_profiles).where(athlete_profiles.c.owner==u['id']).values(**values))
+        else:
+            c.execute(insert(athlete_profiles).values(owner=u['id'],**values))
+    return complete_public_profile(row(users,u['id']), include_private=True)
+
+@app.post('/api/me/photo')
+def upload_profile_photo(file:UploadFile=File(...),u=Depends(auth)):
+    require(u,'athlete')
+    ext=Path(file.filename or '').suffix.lower()
+    if ext not in ('.jpg','.jpeg','.png','.webp'): raise HTTPException(415,'Upload a JPG, PNG or WebP profile picture.')
+    content=file.file.read(5*1024*1024+1)
+    if len(content)>5*1024*1024: raise HTTPException(413,'Profile pictures must be 5 MB or smaller.')
+    if not content: raise HTTPException(422,'The profile picture is empty.')
+    filename=f"{u['id']}{ext}"
+    destination=PROFILE_PHOTOS/filename
+    destination.write_bytes(content)
+    with engine.begin() as c:
+        existing=profile_row(u['id'])
+        if existing:
+            c.execute(update(athlete_profiles).where(athlete_profiles.c.owner==u['id']).values(profile_picture=filename,updated=time.time()))
+        else:
+            c.execute(insert(athlete_profiles).values(owner=u['id'],profile_picture=filename,bio='',sport_profiles='{}',profile_completed=False,updated=time.time()))
+    file.file.close()
+    return complete_public_profile(row(users,u['id']), include_private=True)
+
+@app.get('/api/me/photo')
+def get_profile_photo(u=Depends(auth)):
+    require(u,'athlete')
+    profile=profile_row(u['id'])
+    filename=profile['profile_picture'] if profile else None
+    if not filename:
+        raise HTTPException(404,'Profile picture not found.')
+    path=PROFILE_PHOTOS/filename
+    if not path.is_file():
+        raise HTTPException(404,'Profile picture not found.')
+    return FileResponse(path)
+
+@app.get('/api/athletes/{id}/photo')
+def get_athlete_profile_photo(id:str,u=Depends(auth)):
+    scout(u)
+    athlete=row(users,id)
+    if not athlete or athlete['role']!='athlete' or not athlete['visible']:
+        raise HTTPException(404,'Profile picture not found.')
+    profile=profile_row(id)
+    filename=profile['profile_picture'] if profile else None
+    if not filename:
+        raise HTTPException(404,'Profile picture not found.')
+    path=PROFILE_PHOTOS/filename
+    if not path.is_file():
+        raise HTTPException(404,'Profile picture not found.')
+    return FileResponse(path)
 def video_public(v,include=False,*,owner=False):
     result={k:v[k] for k in ('id','sport','title','status','error','created','shared')}
+    if owner and include:
+        with engine.connect() as c:
+            result['network_posted'] = bool(c.scalar(select(network.posts.c.id).where(network.posts.c.video == v['id'])))
     if include and v['status']=='complete' and v['result']:
         result['result'] = json.loads(v['result'])
         if not owner:
@@ -205,7 +394,12 @@ def upload(file:UploadFile=File(...),sport:str=Form(...),title:str=Form(...),con
     return {'id':id,'status':'queued'}
 @app.get('/api/videos')
 def list_videos(u=Depends(participant)):
-    with engine.connect() as c: return [video_public(v) for v in c.execute(select(videos).where(videos.c.owner==u['id']).order_by(videos.c.created.desc())).mappings()]
+    posted = select(network.posts.c.id).where(network.posts.c.video == videos.c.id).exists()
+    query = select(videos, posted.label('network_posted')).where(
+        videos.c.owner == u['id']).order_by(videos.c.created.desc())
+    with engine.connect() as c:
+        return [dict(video_public(v), network_posted=v['network_posted'])
+                for v in c.execute(query).mappings()]
 def accessible_video(id,u):
     v=row(videos,id)
     if not v: raise HTTPException(404,'Video not found.')
@@ -287,7 +481,10 @@ def share(id:str,b:Share,u=Depends(auth)):
     v=row(videos,id)
     if not v or v['owner']!=u['id']: raise HTTPException(404,'Video not found.')
     if b.shared and v['status']!='complete': raise HTTPException(409,'Only completed analyses can be shared.')
-    with engine.begin() as c: c.execute(update(videos).where(videos.c.id==id).values(shared=b.shared))
+    with engine.begin() as c:
+        c.execute(update(videos).where(videos.c.id==id).values(shared=b.shared))
+        if not b.shared:
+            network.remove_media_posts(c, id)
     return {'ok':True}
 @app.delete('/api/videos/{id}')
 def remove(id:str,u=Depends(participant)):
@@ -295,13 +492,19 @@ def remove(id:str,u=Depends(participant)):
     if not v or v['owner']!=u['id']: raise HTTPException(404,'Video not found.')
     with engine.begin() as c:
         guardian_access(u, c, write=True)
+        network.remove_media_posts(c, id)
         removed=c.execute(delete(videos).where(videos.c.id==id,videos.c.owner==u['id'],videos.c.status!='processing')).rowcount
         if not removed: raise HTTPException(409,'Analysis is currently processing.')
         c.execute(insert(discarded_videos).values(path=v['path']))
     remove_discarded_files()
     return {'ok':True}
 @app.get('/api/discover')
-def discover(sport:str='',region:str='',u=Depends(auth)):
+def discover(
+    sport:str='',region:str='',age_group:str='',state:str='',district:str='',
+    height:str='',experience:str='',competition_level:str='',position:str='',
+    playing_category:str='',discipline:str='',event:str='',preferred:str='',
+    weight_category:str='',u=Depends(auth),
+):
     scout(u)
     q=select(users).where(users.c.role=='athlete',users.c.visible==True)
     if sport:
@@ -311,13 +514,45 @@ def discover(sport:str='',region:str='',u=Depends(auth)):
     # Exposure-balanced discovery: no performance threshold and no camera-quality input.
     last=select(views.c.last).where(views.c.scout==u['id'],views.c.athlete==users.c.id).scalar_subquery()
     q=q.order_by(func.coalesce(last,0),users.c.exposures,users.c.created,users.c.id).limit(20)
-    with engine.connect() as c: return [public(a) for a in c.execute(q).mappings()]
+    with engine.connect() as c:
+        athletes=[dict(a) for a in c.execute(q).mappings()]
+    result=[]
+    for athlete in athletes:
+        item=complete_public_profile(athlete)
+        profile=profile_row(athlete['id'])
+        if state and str(item.get('state','')).lower()!=state.lower(): continue
+        if district and str(item.get('district','')).lower()!=district.lower(): continue
+        if experience and item.get('experience')!=experience: continue
+        if competition_level and item.get('competition_level')!=competition_level: continue
+        if height:
+            try:
+                low,high=(float(v) for v in height.split('-',1))
+                if item.get('height_cm') is None or not low<=float(item['height_cm'])<=high: continue
+            except (TypeError,ValueError): raise HTTPException(422,'Invalid height filter.')
+        if age_group:
+            age=item.get('age')
+            ranges={'Under 14':(0,13),'14–17':(14,17),'18–24':(18,24),'25–34':(25,34),'35+':(35,150)}
+            bounds=ranges.get(age_group)
+            if bounds and (age is None or not bounds[0]<=age<=bounds[1]): continue
+        sport_data=item.get('sport_profile',{})
+        if position:
+            value=sport_data.get('primary_position') or sport_data.get('position')
+            if position.casefold() not in str(value or '').casefold(): continue
+        if playing_category and sport_data.get('playing_category')!=playing_category: continue
+        if discipline and sport_data.get('discipline')!=discipline: continue
+        if event and sport_data.get('event')!=event: continue
+        if weight_category and sport_data.get('weight_category')!=weight_category: continue
+        if preferred:
+            values=(sport_data.get('preferred_foot'),sport_data.get('dominant_hand'))
+            if preferred not in values: continue
+        result.append(item)
+    return result
 @app.get('/api/athletes/{id}')
 def athlete(id:str,u=Depends(auth)):
     scout(u); a=row(users,id)
     if not a or a['role']!='athlete' or not a['visible']: raise HTTPException(404,'Athlete not available.')
     with engine.connect() as c: vv=[video_public(v) for v in c.execute(select(videos).where(videos.c.owner==id,videos.c.shared==True,videos.c.status=='complete')).mappings()]
-    return {'profile':public(a),'videos':vv}
+    return {'profile':complete_public_profile(a),'videos':vv}
 @app.post('/api/athletes/{id}/view')
 def viewed(id:str,u=Depends(auth)):
     scout(u); a=row(users,id)
@@ -361,12 +596,12 @@ def decide(id:str,b:Decision,u=Depends(auth)):
 @app.get('/api/admin/organizations')
 def organizations(u=Depends(auth)):
     require(u,'admin')
-    with engine.connect() as c: return [public(x) for x in c.execute(select(users).where(users.c.role.in_(['scout','academy']))).mappings()]
+    with engine.connect() as c: return [public(x) for x in c.execute(select(users).where(users.c.role.in_(network.PROS))).mappings()]
 @app.put('/api/admin/organizations/{id}')
 def verify(id:str,b:Verify,u=Depends(auth)):
     require(u,'admin')
     with engine.begin() as c:
-        if not c.execute(update(users).where(users.c.id==id,users.c.role.in_(['scout','academy'])).values(verified=b.verified)).rowcount: raise HTTPException(404,'Organization not found.')
+        if not c.execute(update(users).where(users.c.id==id,users.c.role.in_(network.PROS)).values(verified=b.verified)).rowcount: raise HTTPException(404,'Organization not found.')
     return {'ok':True}
 @app.get('/')
 def index(): return FileResponse(Path(__file__).parent/'static'/'index.html')

@@ -4,6 +4,7 @@ const root = document.querySelector('#app');
 const nav = document.querySelector('#nav');
 let me = null;
 let sports = [];
+window.athleteSchemas = null;
 let page = 'home';
 let poll = null;
 let toastTimer = null;
@@ -12,7 +13,7 @@ let snapshotReview = null;
 let reportRequest = 0;
 
 const icons = {Football: '⚽', Tennis: '🎾', Athletics: '🏃', Weightlifting: '🏋', Wrestling: '🤼', Badminton: '🏸', Boxing: '🥊'};
-const roles = {athlete: 'Athlete', guardian: 'Parent or legal guardian', scout: 'Scout', academy: 'Academy', admin: 'Administrator'};
+const roles = {athlete: 'Athlete', guardian: 'Parent or legal guardian', scout: 'Scout', academy: 'Academy', coach: 'Coach', sponsor: 'Sponsor', admin: 'Administrator'};
 const statusLabels = {pending: 'Pending', queued: 'Queued', processing: 'Processing', complete: 'Complete', failed: 'Failed', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn'};
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -84,7 +85,7 @@ function uploadRecording(form, data) {
 
 function updateNav() {
     nav.innerHTML = me
-        ? btn('Workspace', 'workspace', 'ghost') + btn('Profile', 'profile', 'ghost') + btn('Sign out', 'logout')
+        ? typeof networkNav === 'function' && !['guardian','admin'].includes(me.role) ? networkNav() : btn('Workspace', 'workspace', 'ghost') + btn('Profile', 'profile', 'ghost') + btn('Sign out', 'logout')
         : '';
     nav.innerHTML += `<label class="language-picker"><span>${t('Language')}</span><select id="language"
         aria-label="${t('Language')}">${choiceOptions({en: 'English', hi: 'हिन्दी', ta: 'தமிழ்'}, locale)}</select></label>`;
@@ -131,10 +132,12 @@ async function go(destination) {
             if (me.role === 'athlete') await athleteWorkspace();
             else if (me.role === 'guardian') await guardianPage(true);
             else if (me.role === 'admin') await admin();
+            else if (['coach','sponsor'].includes(me.role)) await networkPage('feed');
             else await discover();
         } else if (page.startsWith('compare:')) {
             await openComparison(page.slice(8).split(':'));
-        } else if (page === 'profile') profile();
+        } else if (page.startsWith('social-')) await networkPage(page.slice(7));
+        else if (page === 'profile') profile();
         else if (page === 'trials') await trialsPage();
         else if (page === 'training') await trainingPage();
         else if (page === 'benchmarks') await benchmarksPage();
@@ -156,15 +159,19 @@ async function action(form, run) {
     finally { if (button) button.disabled = false; }
 }
 
-function workspaceHead(title, subtitle, canTrain = true) {
+function workspaceLinks(canTrain = true) {
     const links = [btn('Overview', 'workspace')];
     if (canTrain && ['athlete', 'guardian'].includes(me.role)) links.push(btn('Training', 'training'));
     if (me.role === 'athlete') links.push(btn('Olympic benchmarking', 'benchmarks'));
     if (me.role === 'guardian') links.push(btn('Guardian consent', 'guardian'));
     else if (me.role === 'admin') links.push(btn('Guardian verification', 'guardian-admin'));
-    else links.push(btn('Trial invitations', 'trials'));
+    else if (['athlete','scout','academy'].includes(me.role)) links.push(btn('Trial invitations', 'trials'));
+    return `<div class="row subnav">${links.join('')}</div>`;
+}
+
+function workspaceHead(title, subtitle, canTrain = true) {
     return `<div class="workspace-heading"><h2>${esc(t(title))}</h2><p>${esc(t(subtitle))}</p>
-        <div class="row subnav">${links.join('')}</div></div>`;
+        ${workspaceLinks(canTrain)}</div>`;
 }
 
 function profile() {
@@ -173,9 +180,10 @@ function profile() {
         <label>${t('Name')}<input name="name" value="${esc(me.name)}" required maxlength="100"></label>
         <label>${t('Primary sport')}<select name="sport">${options(me.sport)}</select></label>
         <label>${t('District or state')}<input name="region" value="${esc(me.region)}" required maxlength="100"></label>
-        ${me.role === 'guardian' ? '' : `<label>${t('Biography')}<textarea name="bio" maxlength="1000">${esc(me.bio)}</textarea></label>`}
+        ${me.role === 'guardian' ? '' : `<label>${t('Biography')}<textarea name="bio" maxlength="250">${esc(me.bio)}</textarea></label>`}
         ${me.role === 'athlete' ? `<label class="check"><input type="checkbox" name="visible" ${me.visible ? 'checked' : ''}>
             ${t('Allow verified scouts to discover my profile. I choose which recordings to share.')}</label>` : ''}
+        ${['coach','scout','sponsor','academy'].includes(me.role) ? '<p class="small">Changing your name requires a new verification.</p>' : ''}
         <button>${t('Save profile')}</button></form></div>`;
     const form = document.querySelector('#profile-form');
     form.onsubmit = event => {
@@ -195,9 +203,24 @@ async function athleteWorkspace() {
     let list = await api('/videos');
     if (page !== 'workspace') return;
     const youth = me.role === 'guardian';
-    root.innerHTML = sportHero() + workspaceHead(youth ? 'Private youth workspace' : 'Your performance centre',
-        youth ? 'Manage recordings and training for the athlete in your care.' : 'Review recordings and manage scouting access.') + `
-        <div class="panel"><section class="card"><h3>${t('Upload a sports recording')}</h3>
+    const passportSport = me.sport_profile || {};
+    const passportRole = passportSport.primary_position || passportSport.playing_category || passportSport.discipline || passportSport.wrestling_style || '';
+    const passport = youth ? '' : `
+        <div class="athlete-id">
+            ${me.profile_picture ? `<img class="passport-photo" src="/api/me/photo" alt="">` : `<div class="passport-photo placeholder" aria-hidden="true">${esc((me.name||'A').slice(0,1).toUpperCase())}</div>`}
+            <div><h3>${esc(me.name)}</h3><p>${esc(t(me.sport))}${passportRole ? ' · ' + esc(passportRole) : ''}</p>
+            <div class="passport-meta">
+                ${me.age ? `<span>${me.age} yrs</span>` : ''}
+                ${me.height_cm ? `<span>${number(me.height_cm)} cm</span>` : ''}
+                ${me.weight_kg ? `<span>${number(me.weight_kg)} kg</span>` : ''}
+                ${me.state ? `<span>${esc(me.state)}${me.district ? ', ' + esc(me.district) : ''}</span>` : ''}
+            </div></div>
+            <button type="button" class="mobile-edit" data-action="profile" aria-label="${t('Edit profile')}">${symbol('edit')}</button>
+        </div>`;
+    root.innerHTML = sportHero(youth, passport) + `
+        <div class="panel recordings-panel">
+        <section class="card upload-card">
+        <h3><span class="panel-icon">${symbol('upload')}</span>${t('Upload a sports recording')}</h3>
         <p class="small">${t('Up to 150 MB and 180 seconds. Use a stable, solo full-body view.')}</p>
         <form id="upload" class="stack">
             <label>${t('Sport')}<select name="sport">${options(me.sport)}</select></label>
@@ -210,9 +233,8 @@ async function athleteWorkspace() {
             <progress max="1" hidden aria-label="${t('Upload progress')}"></progress>
             <p id="upload-status" class="small" role="status"></p>
         </form></section>
-        <section class="card"><div class="row between"><h3>${t('Digital athlete passport')}</h3>${btn('Refresh', 'workspace', 'ghost')}</div>
+        <section class="card library"><div class="row between"><h3><span class="panel-icon">${symbol('library')}</span>${t('Digital athlete passport')}</h3>${btn('Refresh', 'workspace', 'ghost')}</div>
         <p class="small">${t(youth ? 'Private youth recordings' : me.visible ? 'Discoverable by verified scouts' : 'Private profile')}</p>
-        ${youth ? '' : `<p class="small">${t('Recorded profile views')} · ${number(me.exposures)}</p>`}
         <div id="video-list" class="stack"></div></section></div>`;
     const form = document.querySelector('#upload');
     const guide = () => {
@@ -220,10 +242,18 @@ async function athleteWorkspace() {
         document.querySelector('#guidance').textContent = t(sports.find(s => s.name === form.elements.sport.value)?.guidance || '');
     };
     form.elements.sport.onchange = guide;
-    document.querySelector('#hero-sport').onchange = event => {
-        form.elements.sport.value = event.target.value;
+    const selector = document.querySelector('#hero-sport');
+    selector.onchange = () => {
+        form.elements.sport.value = selector.value;
         guide();
     };
+    for (const button of root.querySelectorAll('[data-cycle]')) {
+        button.onclick = () => {
+            const count = selector.options.length;
+            selector.selectedIndex = (selector.selectedIndex + Number(button.dataset.cycle) + count) % count;
+            selector.onchange();
+        };
+    }
     guide();
     form.onsubmit = event => {
         event.preventDefault();
@@ -246,10 +276,12 @@ async function athleteWorkspace() {
 function renderVideos(list, onRefresh) {
     const el = document.querySelector('#video-list');
     if (!el) return;
-    el.innerHTML = list.length ? list.map(video => `<div class="card metriccard">
-        <div class="row between"><b>${esc(video.title)}</b>${badge(video.status)}</div>
-        <p class="small">${esc(t(video.sport))} · ${t(video.shared ? 'Shared with scouts' : 'Private')}</p>
-        ${btn('Open report', 'report:' + video.id)}</div>`).join('') : `<div class="empty">${t('No recordings yet. Upload a video to begin.')}</div>`;
+    el.innerHTML = list.length ? list.map(video => `<div class="recording-row">
+        <img loading="lazy" src="${esc(sportPhoto(video.sport))}" alt="">
+        <div><b>${esc(video.title)}</b>
+        <p class="small">${esc(t(video.sport))} · ${[video.shared && t('Shared with scouts'), video.network_posted && 'Network post'].filter(Boolean).join(' + ') || t('Private')}</p></div>
+        ${badge(video.status)}
+        <button type="button" data-action="report:${esc(video.id)}" aria-label="${t('Open report')} · ${esc(video.title)}" title="${t('Open report')}">${symbol('arrow')}</button></div>`).join('') : `<div class="empty">${t('No recordings yet. Upload a video to begin.')}</div>`;
     if (list.some(video => ['queued', 'processing'].includes(video.status))) {
         poll = setTimeout(async () => {
             try {
@@ -344,7 +376,9 @@ async function report(id, seconds, savedReview) {
         <div class="section panel ${owner ? 'review-layout' : ''}">
             <div class="card"><h3>${t('Recording')}</h3>${recordingPlayer(id, owner)}
             ${owner ? `<div class="row section">
-                ${me.role === 'athlete' ? btn(video.shared ? 'Make private' : 'Share with verified scouts', `share:${id}:${!video.shared}`) : ''}
+                ${me.role === 'athlete' ? btn(video.shared ? (video.network_posted ? 'Make private everywhere' : 'Make private') : 'Share with verified scouts', `share:${id}:${!video.shared}`) : ''}
+                ${me.role === 'athlete' ? btn('Post to network', 'social:feed:' + id) : ''}
+                ${video.network_posted && !video.shared ? btn('Remove from network', 'share:' + id + ':false') : ''}
                 ${btn('Delete recording', 'delete:' + id, 'danger')}</div>` : ''}</div>
             ${review || `<div class="card"><h3>${t('Recording guidance')}</h3><p>${esc(t(result.mode))}</p>
                 <ul>${result.guidance.map(value => `<li>${esc(t(value.replace('dependencies..', 'dependencies.')))}</li>`).join('')}</ul>
@@ -370,10 +404,12 @@ async function report(id, seconds, savedReview) {
                 ${chart(result.samples, key, 180, '°')}</div>`).join('')}
         ${owner ? '</details>' : ''}`;
     root.innerHTML = body;
+    const stopLab = me.role==='athlete' ? reviewLab(video) : null;
     const cleanupPlayback = setupVideoPlayback(id, owner, video.playback);
     const player = owner ? setupCueReview(video, savedReview) : null;
     snapshotReview = player?.snapshot;
     releaseReview = () => {
+        stopLab?.();
         player?.cleanup();
         cleanupPlayback();
     };
@@ -389,6 +425,11 @@ async function discover() {
         <div class="card"><form id="search" class="grid">
             <label>${t('Sport')}<select name="sport">${options('', true)}</select></label>
             <label>${t('District or state')}<input name="region" placeholder="${t('All India')}"></label>
+            <label>Position<input name="position" placeholder="Playing position"></label>
+            <label>Age group<select name="age_group">${choiceOptions({'':'All ages','Under 14':'Under 14','14–17':'14–17','18–24':'18–24','25–34':'25–34','35+':'35+'})}</select></label>
+            <label>Experience<select name="experience">${choiceOptions(Object.fromEntries((window.athleteSchemas?.experience||[]).map(v=>[v,v])), '')}</select></label>
+            <label>Competition level<select name="competition_level">${choiceOptions(Object.fromEntries((window.athleteSchemas?.competition_level||[]).map(v=>[v,v])), '')}</select></label>
+            <label>Height<select name="height">${choiceOptions({'':'Any height','150-159':'150–159 cm','160-169':'160–169 cm','170-179':'170–179 cm','180-189':'180–189 cm','190-250':'190 cm+'})}</select></label>
             <div class="row"><button>${t('Discover athletes')}</button></div>
         </form><p class="small">${t('Profiles with fewer and less recent views appear first.')}</p></div>
         <div id="results" class="grid section"></div>`;
@@ -399,6 +440,7 @@ async function discover() {
         document.querySelector('#results').innerHTML = results.length
             ? results.map(athlete => `<article class="card"><span class="sport-icon" aria-hidden="true">${icons[athlete.sport]}</span>
                 <h3>${esc(athlete.name)}</h3><p>${esc(t(athlete.sport))} · ${esc(athlete.region)}</p>
+                <p class="small">${athlete.age ? esc(athlete.age)+' yrs · ' : ''}${athlete.height_cm ? esc(athlete.height_cm)+' cm · ' : ''}${esc(athlete.experience||'')}</p>
                 <p class="small">${esc(athlete.bio || t('No biography provided.'))}</p>
                 <p class="small">${t('Recorded profile views')} · ${number(athlete.exposures)}</p>
                 ${btn('View athlete', 'athlete:' + athlete.id)}</article>`).join('')
@@ -420,7 +462,14 @@ async function athleteDetail(id, recordView = true) {
     root.innerHTML = `<div class="row between"><div><div class="eyebrow">${t('Digital athlete passport')}</div>
         <h2>${esc(athlete.profile.name)}</h2><p>${esc(t(athlete.profile.sport))} · ${esc(athlete.profile.region)}</p></div>
         ${btn('Back to workspace', 'workspace')}</div>
-        <div class="panel"><div class="card"><h3>${t('Shared recordings')}</h3><p>${esc(athlete.profile.bio)}</p>
+        <div class="panel"><div class="card"><h3>${t('Athlete profile')}</h3>
+            ${athlete.profile.profile_picture ? `<img class="passport-photo" src="/api/athletes/${encodeURIComponent(athlete.profile.id)}/photo" alt="">` : ''}
+            <p>${athlete.profile.age ? esc(athlete.profile.age)+' yrs · ' : ''}${athlete.profile.height_cm ? esc(athlete.profile.height_cm)+' cm · ' : ''}${athlete.profile.weight_kg ? esc(athlete.profile.weight_kg)+' kg' : ''}</p>
+            <p>${esc(athlete.profile.state||athlete.profile.region)}${athlete.profile.district ? ' · '+esc(athlete.profile.district) : ''}</p>
+            <p>${esc(athlete.profile.experience||'')}${athlete.profile.competition_level ? ' · '+esc(athlete.profile.competition_level) : ''}</p>
+            ${athlete.profile.sport_profile ? `<p class="small">${Object.entries(athlete.profile.sport_profile).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>esc(k.replaceAll('_',' '))+': '+esc(v)).join(' · ')}</p>` : ''}
+            <p>${esc(athlete.profile.bio||'')}</p>
+            <h3>${t('Shared recordings')}</h3>
         ${athlete.videos.length ? athlete.videos.map(video => `<div class="row between">
             <b>${esc(video.title)}</b>${btn('View analysis', 'report:' + video.id)}</div>`).join('')
             : `<p>${t('No shared recordings.')}</p>`}</div>
@@ -462,6 +511,8 @@ async function admin() {
             ${t(org.verified ? 'Verified' : 'Unverified')}</p></div>
             ${btn(org.verified ? 'Revoke verification' : 'Mark verified', `verify:${org.id}:${!org.verified}`)}</div></article>`).join('')
         : `<div class="empty">${t('No organizations registered.')}</div>`}</div>`;
+    await awardReview();
+    await moderation();
 }
 
 document.addEventListener('click', async event => {
@@ -477,6 +528,7 @@ document.addEventListener('click', async event => {
                 selectedRole = 'athlete';
                 await go('login');
                 break;
+            case 'social': await go('social-' + [id,value].filter(Boolean).join(':')); break;
             case 'report': await report(id, value ? Number(value) : undefined); break;
             case 'athlete': await athleteDetail(id); break;
             case 'seek': seekRecording(Number(id)); break;
@@ -485,6 +537,7 @@ document.addEventListener('click', async event => {
                 await report(id);
                 break;
             case 'share':
+                if (value === 'false' && !confirm('Make this recording private and remove any network posts containing it?')) break;
                 await api('/videos/' + id + '/share', 'PUT', {shared: value === 'true'});
                 await report(id);
                 break;
@@ -521,6 +574,7 @@ document.addEventListener('click', async event => {
     refreshChrome();
     try {
         sports = await api('/sports');
+        window.athleteSchemas = await api('/athlete/schemas');
         try { me = await api('/me'); } catch {}
         await openStartPage();
     } catch {
@@ -529,11 +583,15 @@ document.addEventListener('click', async event => {
 })();
 
 function openStartPage() {
+    const passport = new URLSearchParams(location.search).get('passport');
+    if (passport && /^[0-9a-f-]{36}$/.test(passport)) return go(me ? 'social-person:' + passport : 'login');
+    const post = new URLSearchParams(location.search).get('post');
+    if (post && /^[0-9a-f-]{36}$/.test(post)) return go(me ? 'social-post:' + post : 'login');
     const ids = new URLSearchParams(location.search).get('compare')?.split(',');
     if (ids?.length === 2 && ids.every(id => /^[0-9a-f-]{36}$/.test(id))) {
         return go(me ? 'compare:' + ids.join(':') : 'login');
     }
-    return go(me ? 'workspace' : 'login');
+    return go(me ? (me.network_active ? 'social-feed' : 'workspace') : 'login');
 }
 
 async function openComparison(ids) {
