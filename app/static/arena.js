@@ -66,7 +66,12 @@ function arenaTools(data, name, byline, card, connections) {
         const uid=p.id, mine=uid===self;
         const cover=photo('cover',uid);
         const badges=medals(uid).filter(x=>x.verified);
-        return `<img class="passport-banner" alt="" src="${cover?'/api/network/image/'+cover:esc(sportPhoto(p.sport))}">
+        return `<button type="button" class="pass-3d" aria-pressed="false" aria-label="Flip sports passport">
+              <span class="pass-front"><img class="passport-banner" alt="" src="${cover?'/api/network/image/'+cover:esc(sportPhoto(p.sport))}">
+              <span><small>${esc(p.sport)}</small><strong>${esc(p.name)}</strong></span></span>
+              <span class="pass-back"><b>${badges.length} verified achievements</b>
+              <span>This week &middot; ${score(uid,'days')} training days &middot; ${score(uid,'clips')} recordings</span></span>
+              </button>
             <div class="row"><small>Mention @${esc(uid.slice(0,8))}</small>
             ${badges.length?'<span class="award-tag">Verified achiever</span>':''}
             ${score(uid,'days')>=3?'<span class="award-tag">Three-day club</span>':''}</div>
@@ -175,12 +180,12 @@ function arenaTools(data, name, byline, card, connections) {
             const goals=own('goal');
             const done=goals.filter(x=>x.status==='done').length;
             return `<div class="road-panel"><img alt="" src="${esc(sportPhoto(me.sport))}">
-                <div><small>TRAINING STREAK</small><strong>${streak} ${streak===1?'day':'days'}</strong>
+                <div><small>UNTIL 1 JAN 2036</small><div class="journey-clock"></div><small>TRAINING STREAK</small><strong>${streak} ${streak===1?'day':'days'}</strong>
                 <p>${medals(self).length} achievements · ${done} of ${goals.length} milestones</p>
                 <progress value="${done}" max="${goals.length||1}" aria-label="Milestones completed"></progress></div></div>`+block(`<h3>This week</h3><div>${score(self,'days')} training days · ${score(self,'clips')} recordings</div><div>${score(self,'days')>=3?'🏅 Consistency badge':''} ${score(self,'clips')>=2?'🏅 Practice badge':''}</div>
                 <div class="row">${btn('Log training','training')}${btn('Olympic benchmarks','benchmarks')}</div>
                 ${arenaForm('goal','','Add milestone','Private goal and target date')}
-                ${own('goal').map(x=>`<div>${esc(x.body)} ${x.status==='done'?'✓ Complete':arenaButton('Complete','finish',x.id)} ${arenaButton('Delete','remove',x.id)}</div>`).join('')}
+                ${goals.map(x=>`<div class="journey-stop ${x.status==='done'?'finished':''}">${esc(x.body)} ${x.status==='done'?'✓ Complete':arenaButton('Complete','finish',x.id)} ${arenaButton('Delete','remove',x.id)}</div>`).join('')}
                 <h3>Competition history</h3>${myEvents.map(p=>socialLink(p.body.slice(0,70),'post:'+p.id)).join('') || '<small>Your tournament registrations and achievements will appear here.</small>'}`)+medals(self).map(card).join('');
         }
         }
@@ -210,6 +215,8 @@ function bindArena(container, tools, data, reload) {
     container.addEventListener('play',e=>{
         if (e.target.tagName==='VIDEO') container.querySelectorAll('video').forEach(v=>{if (v!==e.target) v.pause();});
     },true);
+    bindExperience();
+    journeyClock();
     const deck=container.querySelector('.reel-deck');
     if (deck) deck.querySelectorAll('video').forEach(v=>{
         v.addEventListener('timeupdate',()=>{if (v.currentTime>=30) {v.pause();v.currentTime=0;}});

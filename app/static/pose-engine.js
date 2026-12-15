@@ -2,14 +2,14 @@
  * PoseEngine class for pose detection and key moment analysis.
  * Takes a sportId, loads sport config from /api/sport/{sport}/config + MoveNet model.
  * analyze(videoElement) runs detection on frames, buffers pose sequence, detects key moments using sport rules.
- * detectKeyMoments(poseSequence, sportRules) implements angle/velocity/position logic per moment.
+ * detectKeyMoments(poseSequence, sportRules) matches configured angle bands.
  */
 import { MoveNet } from './movenet.js';
 
 export class PoseEngine {
-  constructor(sportId) {
+  constructor(sportId, detector = null) {
     this.sportId = sportId.toLowerCase();
-    this.movenet = new MoveNet('thunder');
+    this.movenet = new MoveNet('thunder', detector);
     this.poseSequence = [];
     this.frameCount = 0;
     this.initPromise = null;
@@ -42,6 +42,7 @@ export class PoseEngine {
     this.poseSequence.push({
       timestamp,
       keypoints,
+      aspect: videoElement.videoWidth / videoElement.videoHeight,
       frame: this.frameCount
     });
 
@@ -95,234 +96,41 @@ export class PoseEngine {
    * Implements angle/velocity/position logic per moment based on detection_logic.
    */
   _detectMomentType(poseSequence, momentKey, momentRule) {
-    const logic = momentRule.detection_logic || 'angle';
-    const thresholds = momentRule.angle_thresholds || {};
-    const landmarkIndices = momentRule.landmark_indices || [];
-
-    // Find frames where the required landmarks are visible and valid
-    const validFrames = poseSequence.filter((entry, i) => {
-      const kp = entry.keypoints;
-      // Check if required landmarks are visible (score >= 0.5)
-      if (landmarkIndices.length > 0) {
-        for (const idx of landmarkIndices) {
-          if (idx < kp.length || kp[idx]?.score < 0.5) return false;
-        }
-      }
-      return true;
-    });
-
-    if (validFrames.length < 3) return null;
-
-    let momentFrame = null;
-    let momentScore = 0;
-    let details = {};
-
-    switch (logic) {
-      case 'angle':
-        momentResult = this._detectByAngle(validFrames, thresholds, landmarkIndices);
-        break;
-      case 'velocity':
-        momentResult = this._detectByVelocity(validFrames, thresholds, landmarkIndices);
-        break;
-      case 'position':
-        momentResult = this._detectByPosition(validFrames, thresholds, landmarkIndices);
-        break;
-      default:
-        momentResult = this._detectByAngle(validFrames, thresholds, landmarkIndices);
-    }
-
-    if (momentResult) {
-      momentFrame = momentResult.frame;
-      momentScore = momentResult.score;
-      details = momentResult.details;
-    }
-
-    return {
-      frame: momentFrame,
-      timestamp: poseSequence[momentFrame] ? poseSequence[momentFrame].timestamp : null,
-      score: momentScore,
-      details
+    // Landmark presence alone cannot establish a movement or an event.
+    const bands = Object.entries(momentRule.angle_thresholds || {});
+    if (momentRule.detection_logic !== 'angle' || !bands.length) return null;
+    const joints = {
+      left_knee: [11,13,15], right_knee: [12,14,16],
+      left_elbow: [5,7,9], right_elbow: [6,8,10],
+      left_hip: [5,11,13], right_hip: [6,12,14],
+      left_shoulder: [7,5,11], right_shoulder: [8,6,12]
     };
-  }
-
-  /**
-   * Detect moment based on angle thresholds across the pose sequence.
-   */
-  _detectByAngle(frames, thresholds, landmarkIndices) {
-    // For each pair of consecutive frames, compute angle changes at specified landmarks
-    let bestScore = 0;
-    let bestFrame = null;
-    let bestDetails = {};
-
-    for (let i = 1; i < frames.length; i++) {
-      const prev = frames[i - 1];
-      const curr = frames[i];
-
-      // Get the relevant keypoints for this moment
-      const keypoints = curr.keypoints;
-
-      // Check each angle threshold
-      let angleChanges = 0;
-      let checkedCount = 0;
-
-      for (const [joint, [minDeg, maxDeg]] of Object.entries(thresholds)) {
-        // Find landmark index for this joint
-        const jointIdx = this._jointToLandmarkIndex(joint, landmarkIndices);
-        if (jointIdx === null) continue;
-
-        // Get coordinates from pose keypoints
-        // Keypoints are [x, y, score] at each index
-        const kpIdx = Math.min(jointIdx, keypoints.length - 1);
-        const prevKp = prev.keypoints[kpIdx];
-        const currKp = keypoints[kpIdx];
-
-        if (!prevKp || !currKp || prevKp.score < 0.5 || currKp.score < 0.5) continue;
-
-        // Compute angle between three points if we had the full pose skeleton
-        // For now, use a simplified approach
-        angleChanges++;
-        checkedCount++;
-      }
-
-      if (checkedCount > 0 && angleChanges / checkedCount > 0.5) {
-        const score = angleChanges / checkedCount;
-        if (score > bestScore) {
-          bestScore = score;
-          bestFrame = frames[i].frame;
-          bestDetails = { jointChanges: angleChanges, checked: checkedCount };
-        }
-      }
+    if (bands.some(([name]) => !Object.hasOwn(joints, name))) return null;
+    const required = [...(momentRule.landmark_indices || []), ...bands.flatMap(([name]) => joints[name])];
+    let best = null;
+    for (const {timestamp, keypoints, aspect = 1} of poseSequence) {
+      if (!Number.isFinite(timestamp) || !keypoints) continue;
+      const visible = required.every(i => {
+        const p = keypoints[i];
+        return p && [p.x, p.y, p.score].every(Number.isFinite) && p.score >= .5 && p.score <= 1;
+      });
+      if (!visible) continue;
+      const details = {};
+      const matches = bands.every(([name, [min, max]]) => {
+        const [a,b,c] = joints[name].map(i => keypoints[i]);
+        const x = (a.x-b.x)*aspect, y = a.y-b.y;
+        const u = (c.x-b.x)*aspect, v = c.y-b.y;
+        if (!Math.hypot(x,y) || !Math.hypot(u,v)) return false;
+        const angle = Math.atan2(Math.abs(x*v-y*u), x*u+y*v)*180/Math.PI;
+        details[name] = angle;
+        return angle >= min && angle <= max;
+      });
+      const score = Math.min(...required.map(i => keypoints[i].score));
+      if (matches && (!best || score > best.score)) best = {timestamp, score, details};
     }
-
-    return bestScore > 0 ? { score: bestScore, frame: bestFrame, details: bestDetails } : null;
+    return best;
   }
 
-  /**
-   * Detect moment based on velocity changes (rate of angle/position change).
-   */
-  _detectByVelocity(frames, thresholds, landmarkIndices) {
-    let bestScore = 0;
-    let bestFrame = null;
-    let bestDetails = {};
-
-    for (let i = 2; i < frames.length; i++) {
-      const prev2 = frames[i - 2];
-      const prev = frames[i - 1];
-      const curr = frames[i];
-
-      const keypoints = curr.keypoints;
-
-      // Compute velocity as (current - previous) / time_delta
-      let velocityChanges = 0;
-      let checkedCount = 0;
-
-      for (const [joint, [minDeg, maxDeg]] of Object.entries(thresholds)) {
-        const jointIdx = this._jointToLandmarkIndex(joint, landmarkIndices);
-        if (jointIdx === null) continue;
-
-        const kpIdx = Math.min(jointIdx, keypoints.length - 1);
-        const prev2Kp = prev2.keypoints[kpIdx];
-        const prevKp = prev.keypoints[kpIdx];
-        const currKp = keypoints[kpIdx];
-
-        if (!prev2Kp || !prevKp || !currKp || prev2Kp.score < 0.5 || prevKp.score < 0.5 || currKp.score < 0.5) continue;
-
-        // Simple velocity: position change between consecutive frames
-        const dx = (currKp.x - prevKp.x) / Math.max(1, (prev2.timestamp - prev.timestamp) / 1000);
-        const dy = (currKp.y - prevKp.y) / Math.max(1, (prev2.timestamp - prev.timestamp) / 1000);
-        const magnitude = Math.hypot(dx, dy);
-
-        // Check if magnitude is within threshold range
-        if (magnitude >= (minDeg || 0) && magnitude <= (maxDeg || 100)) {
-          velocityChanges++;
-        }
-        checkedCount++;
-      }
-
-      if (checkedCount > 0 && velocityChanges / checkedCount > 0.5) {
-        const score = velocityChanges / checkedCount;
-        if (score > bestScore) {
-          bestScore = score;
-          bestFrame = frames[i].frame;
-          bestDetails = { velocityChanges, checked: checkedCount };
-        }
-      }
-    }
-
-    return bestScore > 0 ? { score: bestScore, frame: bestFrame, details: bestDetails } : null;
-  }
-
-  /**
-   * Detect moment based on position thresholds.
-   */
-  _detectByPosition(frames, thresholds, landmarkIndices) {
-    let bestScore = 0;
-    let bestFrame = null;
-    let bestDetails = {};
-
-    for (let i = 0; i < frames.length; i++) {
-      const entry = frames[i];
-      const keypoints = entry.keypoints;
-
-      let positionChanges = 0;
-      let checkedCount = 0;
-
-      for (const [joint, [minDeg, maxDeg]] of Object.entries(thresholds)) {
-        const jointIdx = this._jointToLandmarkIndex(joint, landmarkIndices);
-        if (jointIdx === null) continue;
-
-        const kpIdx = Math.min(jointIdx, keypoints.length - 1);
-        const kp = keypoints[kpIdx];
-
-        if (!kp || kp.score < 0.5) continue;
-
-        // Normalized position x,y in 0-1 range
-        const posScore = kp.x; // Use x-position as representative
-
-        if (posScore >= (minDeg || 0) && posScore <= (maxDeg || 1)) {
-          positionChanges++;
-        }
-        checkedCount++;
-      }
-
-      if (checkedCount > 0 && positionChanges / checkedCount > 0.5) {
-        const score = positionChanges / checkedCount;
-        if (score > bestScore) {
-          bestScore = score;
-          bestFrame = entry.frame;
-          bestDetails = { positionChanges, checked: checkedCount, position: keypoints[kpIdx]?.x };
-        }
-      }
-    }
-
-    return bestScore > 0 ? { score: bestScore, frame: bestFrame, details: bestDetails } : null;
-  }
-
-  /**
-   * Convert a joint name (e.g., 'left_knee') to a landmark index.
-   */
-  _jointToLandmarkIndex(jointName, landmarkIndices) {
-    // Map common joint names to MoveNet landmark indices
-    // MoveNet uses 17 keypoints: nose(0), left_eye(1), right_eye(2), left_ear(3), right_ear(4),
-    // left_shoulder(5), right_shoulder(6), left_elbow(7), right_elbow(8),
-    // left_wrist(9), right_wrist(10), left_hip(11), right_hip(12),
-    // left_knee(13), right_knee(14), left_ankle(15), right_ankle(16)
-    const jointMap = {
-      'nose': 0, 'left_eye': 1, 'right_eye': 2, 'left_ear': 3, 'right_ear': 4,
-      'left_shoulder': 5, 'right_shoulder': 6,
-      'left_elbow': 7, 'right_elbow': 8,
-      'left_wrist': 9, 'right_wrist': 10,
-      'left_hip': 11, 'right_hip': 12,
-      'left_knee': 13, 'right_knee': 14,
-      'left_ankle': 15, 'right_ankle': 16
-    };
-
-    return jointMap[jointName] ?? null;
-  }
-
-  /**
-   * Get the current pose sequence for export/submission.
-   */
   getPoseSequence() {
     return this.poseSequence;
   }

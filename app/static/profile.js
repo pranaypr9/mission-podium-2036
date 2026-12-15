@@ -12,8 +12,10 @@ function profileBuilderProfile() {
     const draftKey = 'mission-podium-profile-draft-' + me.id;
     let draft = {};
     try { draft = JSON.parse(localStorage.getItem(draftKey) || '{}'); } catch {}
-    const data = draft.data || me;
-    const sportProfiles = draft.sport_profiles || me.sport_profiles || {};
+    const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
+    const data = isRecord(draft?.data) ? {...me, ...draft.data} : me;
+    const profiles = isRecord(draft?.sport_profiles) ? draft.sport_profiles : me.sport_profiles;
+    const sportProfiles = Object.fromEntries(Object.entries(profiles || {}).filter(([, value]) => isRecord(value)).map(([key, value]) => [key, {...value}]));
     let selectedSport = data.sport || me.sport;
     let currentStep = 1;
     let dirty = false;
@@ -52,8 +54,8 @@ function profileBuilderProfile() {
                 </section>
                 <section class="profile-step" data-step-panel="3" hidden>
                     <div id="sport-profile-fields"></div>
-                    <label>Short biography <span class="optional">(Optional)</span><textarea name="bio" maxlength="250" rows="3">${esc(data.bio || me.bio || '')}</textarea><span class="field-help"><span id="bio-count">${(data.bio || me.bio || '').length}</span>/250</span></label>
-                    <label class="check"><input type="checkbox" name="visible" ${me.visible ? 'checked' : ''}> Allow verified scouts to discover my profile.</label>
+                    <label>Short biography <span class="optional">(Optional)</span><textarea name="bio" maxlength="250" rows="3">${esc(data.bio ?? me.bio ?? '')}</textarea><span class="field-help"><span id="bio-count">${(data.bio ?? me.bio ?? '').length}</span>/250</span></label>
+                    <label class="check"><input type="checkbox" name="visible" ${data.visible === true ? 'checked' : ''}> Allow verified scouts to discover my profile.</label>
                 </section>
                 <div class="profile-actions">
                     <button type="button" id="profile-back" class="secondary" hidden>Back</button>
@@ -68,7 +70,7 @@ function profileBuilderProfile() {
     function collectSportData(sport) {
         const container = document.querySelector('#sport-profile-fields');
         const result = {};
-        if (!container) return result;
+        if (container?.dataset.sport !== sport) return sportProfiles[sport] || {};
         container.querySelectorAll('[name]').forEach(el => { if (el.value !== '') result[el.name] = el.value; });
         return result;
     }
@@ -81,8 +83,13 @@ function profileBuilderProfile() {
         dom.sport = selectedSport;
         dom.visible = Boolean(form.elements.visible?.checked);
         sportProfiles[selectedSport] = collectSportData(selectedSport);
-        localStorage.setItem(draftKey, JSON.stringify({data: dom, sport_profiles: sportProfiles}));
-        document.querySelector('#draft-status').textContent = 'Draft saved';
+        const status = form.querySelector('#draft-status');
+        try {
+            localStorage.setItem(draftKey, JSON.stringify({data: dom, sport_profiles: sportProfiles}));
+            status.textContent = 'Draft saved';
+        } catch {
+            status.textContent = 'Draft storage unavailable. Save before leaving.';
+        }
         dirty = true;
     }
     function personalBestLabel(discipline, event) {
@@ -94,28 +101,29 @@ function profileBuilderProfile() {
     function renderSportFields(sport) {
         selectedSport = sport;
         const container = document.querySelector('#sport-profile-fields');
+        container.dataset.sport = sport;
         const fields = schemas.sports[sport] || {};
         const current = sportProfiles[sport] || {};
         container.innerHTML = `<h3>${esc(sport)} profile</h3><div class="profile-grid">` + Object.entries(fields).map(([key, field]) => {
             const optional = field.optional ? ' <span class="optional">(Optional)</span>' : '';
             if (field.type === 'athletics_discipline') {
-                return `<label>${esc(field.label)}${optional}<select name="${key}" required>${choiceOptions(Object.fromEntries(Object.keys(schemas.athletics_events).map(v => [v,v])), current[key] || '')}</select></label>`;
+                return `<label>${esc(field.label)}${optional}<select name="${key}" required>${choiceOptions(Object.fromEntries(Object.keys(schemas.athletics_events).map(v => [v,v])), current[key] ?? '')}</select></label>`;
             }
             if (field.type === 'athletics_event') {
                 const discipline = current.discipline || Object.keys(schemas.athletics_events)[0];
-                return `<label>${esc(field.label)}${optional}<select name="${key}" required>${choiceOptions(Object.fromEntries((schemas.athletics_events[discipline] || []).map(v => [v,v])), current[key] || '')}</select></label>`;
+                return `<label>${esc(field.label)}${optional}<select name="${key}" required>${choiceOptions(Object.fromEntries((schemas.athletics_events[discipline] || []).map(v => [v,v])), current[key] ?? '')}</select></label>`;
             }
             if (field.type === 'dynamic_measure') {
                 const [, placeholder] = personalBestLabel(current.discipline, current.event);
-                return `<label>Personal best ${optional}<input name="${key}" value="${esc(current[key] || '')}" placeholder="${esc(placeholder)}"></label>`;
+                return `<label>Personal best ${optional}<input name="${key}" value="${esc(current[key] ?? '')}" placeholder="${esc(placeholder)}"></label>`;
             }
             if (field.type === 'choice') {
                 let values = field.options || [];
                 if (key === 'secondary_event' && sport === 'Athletics') values = [...new Set(Object.values(schemas.athletics_events).flat())];
-                return `<label>${esc(field.label)}${optional}<select name="${key}" ${field.optional ? '' : 'required'}>${choiceOptions(Object.fromEntries(values.map(v => [v,v])), current[key] || '')}</select></label>`;
+                return `<label>${esc(field.label)}${optional}<select name="${key}" ${field.optional ? '' : 'required'}>${choiceOptions(Object.fromEntries(values.map(v => [v,v])), current[key] ?? '')}</select></label>`;
             }
             if (field.type === 'number') {
-                return `<label>${esc(field.label)}${optional}<span class="unit-field"><input name="${key}" type="number" min="${field.min || ''}" max="${field.max || ''}" step="0.1" value="${esc(current[key] || '')}" ${field.optional ? '' : 'required'}><b>${esc(field.unit || '')}</b></span></label>`;
+                return `<label>${esc(field.label)}${optional}<span class="unit-field"><input name="${key}" type="number" min="${field.min ?? ''}" max="${field.max || ''}" step="0.1" value="${esc(current[key] ?? '')}" ${field.optional ? '' : 'required'}><b>${esc(field.unit || '')}</b></span></label>`;
             }
             return '';
         }).join('') + '</div>';
@@ -163,7 +171,7 @@ function profileBuilderProfile() {
         else showStep(currentStep + 1);
     };
     form.querySelectorAll('.step-dot').forEach(button => button.onclick = () => showStep(Number(button.dataset.step)));
-    window.onbeforeunload = () => dirty ? '' : undefined;
+    window.onbeforeunload = () => dirty && form.isConnected ? '' : undefined;
     showStep(1);
 
     form.onsubmit = event => {
@@ -175,19 +183,23 @@ function profileBuilderProfile() {
         values.weight_kg = values.weight_kg ? Number(values.weight_kg) : null;
         values.region = values.district || values.state;
         values.bio = values.bio || '';
-        values.sport_profiles = sportProfiles;
+        values.sport_profiles = {[selectedSport]: sportProfiles[selectedSport]};
+        const photo = form.querySelector('#profile-photo').files[0];
         action(form, async () => {
-            me = await api('/me', 'PUT', values);
-            const photo = document.querySelector('#profile-photo').files[0];
+            const saved = await api('/me', 'PUT', values);
+            if (me?.id !== saved.id) return;
+            me = {...me, ...saved};
             if (photo) {
                 const photoData = new FormData();
                 photoData.append('file', photo);
-                me = await api('/me/photo', 'POST', photoData);
+                const updated = await api('/me/photo', 'POST', photoData);
+                if (me?.id !== updated.id) return;
+                me = {...me, ...updated};
             }
-            localStorage.removeItem(draftKey);
+            try { localStorage.removeItem(draftKey); } catch { /* Storage may be unavailable. */ }
             dirty = false;
             notice('Profile saved.');
-            await go('workspace');
+            if (form.isConnected) await go('workspace');
         });
     };
 }

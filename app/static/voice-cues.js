@@ -1,30 +1,36 @@
 class VoiceCues {
   constructor(sportId, language) {
-    this.sportId = sportId;
+    this.sportId = sportId.toLowerCase();
     this.language = language;
-    this.audioManifest = {};
+    this.cues = {};
   }
 
   async init() {
-    // Load audio manifest from a JSON file or API endpoint
-    const response = await fetch(`/audio/cues/${this.sportId}/${this.language}/manifest.json`);
-    this.audioManifest = await response.json();
+    const response = await fetch('/api/sport/' + encodeURIComponent(this.sportId) + '/config');
+    if (!response.ok) throw new Error('Unable to load sport cues');
+    this.cues = (await response.json()).cue_texts || {};
   }
 
-  play(momentName) {
-    const audioSrc = this.audioManifest[momentName];
-    if (audioSrc) {
-      const audio = new Audio(audioSrc);
-      audio.play();
-    } else {
-      // Fallback to Web Speech API synthesis
-      const msg = new SpeechSynthesisUtterance(`Moment: ${momentName}`);
-      msg.lang = this.language;
+  async play(momentName) {
+    this.audio?.pause();
+    const lang = this.language;
+    const text = this.cues[momentName]?.[lang]?.[lang];
+    if (!text) return;
+    const audio = new Audio('/static/audio/cues/' + this.sportId + '/' + lang + '/' + momentName + '.mp3');
+    this.audio = audio;
+    try {
+      await audio.play();
+    } catch {
+      if (this.audio !== audio || !window.speechSynthesis) return;
+      const msg = new SpeechSynthesisUtterance(text);
+      msg.lang = lang;
       window.speechSynthesis.speak(msg);
     }
   }
 
   setLanguage(lang) {
+    this.audio?.pause();
+    this.audio = null;
     this.language = lang;
   }
 }

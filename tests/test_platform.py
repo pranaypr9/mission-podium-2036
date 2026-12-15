@@ -308,3 +308,86 @@ def test_guardian_verification_consent_and_withdrawal():
         assert not client.get('/api/guardian').json()['active']
         assert client.put('/api/guardian/consent', headers=H, json=consent).json()['active']
         assert client.get('/api/training').json()['goal'] == 'technique'
+
+
+def test_discovery_filters_before_limit():
+    from sqlalchemy import event
+    from app.db import athlete_profiles
+    region = str(uuid.uuid4())
+    with TestClient(app) as client:
+        assert register(client,'audit-scout','scout').is_success
+        rows = [dict(id=str(uuid.uuid4()), email=f'{i}-{region}@example.com',
+                     password='unused', name=f'Player {i}', role='athlete', sport='Boxing',
+                     region=region, visible=True, created=time.time()+i) for i in range(22)]
+        with engine.begin() as c:
+            c.execute(update(users).where(users.c.email=='audit-scout@example.com').values(verified=True))
+            c.execute(insert(users), rows)
+            c.execute(insert(athlete_profiles).values(owner=rows[-1]['id'],district='Target',
+                                                     height_cm=180,updated=time.time()))
+        queries = []
+        def capture(conn,cursor,statement,*args):
+            if 'athlete_profiles' in statement:
+                queries.append(statement)
+        event.listen(engine,'before_cursor_execute',capture)
+        try:
+            result=client.get('/api/discover',params=dict(region=region,district='Target'))
+            assert [r['id'] for r in result.json()] == [rows[-1]['id']]
+            assert len(queries)==1
+        finally:
+            event.remove(engine,'before_cursor_execute',capture)
+        assert len(client.get('/api/discover',params=dict(region=region)).json())==20
+        for invalid in [dict(height='190-100'),dict(age_group='unknown')]:
+            assert client.get('/api/discover',params=invalid).status_code==422
+
+
+def test_profile_validation_and_summary_query():
+    from sqlalchemy import event
+    with TestClient(app) as client:
+        registered=register(client,'audit-profile').json()
+        assert registered == client.get('/api/me').json()
+        image=cv2.imencode('.png',np.zeros((16,16,3),np.uint8))[1].tobytes()
+        for data,status in [(b'bad photo',415),(image,200)]:
+            response=client.post('/api/me/photo',headers=H,files={'file':('user.png',data,'image/png')})
+            assert response.status_code==status
+        assert client.get('/api/me/photo').content==image
+        base=dict(name='Player',sport='Athletics',region='Delhi')
+        for sports in [{'Athletics': []}, {'Athletics': {'discipline': ['Sprints']}}]:
+            assert client.put('/api/me',headers=H,json=dict(base,sport_profiles=sports)).status_code==422
+        queries=[]
+        def capture(conn,cursor,statement,*args):
+            if 'FROM videos' in statement and 'videos.owner' in statement:
+                queries.append(statement)
+        event.listen(engine,'before_cursor_execute',capture)
+        try:
+            assert client.get('/api/videos').json()==[]
+            assert queries and all('videos.result' not in q for q in queries)
+        finally:
+            event.remove(engine,'before_cursor_execute',capture)
+
+
+def test_interrupted_worker_releases_only_own_job(monkeypatch):
+    import threading
+    from app import main
+    from app.db import init
+    init()
+    owner=str(uuid.uuid4())
+    job=dict(id=str(uuid.uuid4()),owner=owner,title='Shutdown',path=owner+'.mp4',
+             sport='Boxing',created=time.time(),started=100.,status='processing',result=None)
+    with engine.begin() as c:
+        c.execute(insert(users).values(id=owner,name='Test',email=owner+'@example.com',
+            password='unused',sport='Boxing',region='Delhi',role='athlete',created=time.time()))
+        c.execute(insert(videos).values(**job))
+    stop=threading.Event()
+    def interrupt(*args):
+        stop.set()
+        raise InterruptedError
+    monkeypatch.setattr(main,'prepare_video',interrupt)
+    try:
+        for stamp,expected in [(99.,'processing'),(100.,'queued')]:
+            main.process_video(dict(job,started=stamp),stop,solo_only=False)
+            with engine.connect() as c:
+                assert c.execute(select(videos.c.status).where(videos.c.id==job['id'])).scalar()==expected
+    finally:
+        with engine.begin() as c:
+            c.execute(videos.delete().where(videos.c.id==job['id']))
+            c.execute(users.delete().where(users.c.id==owner))

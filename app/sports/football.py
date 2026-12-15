@@ -41,7 +41,7 @@ class FootballRules(SportRules):
             'plant': {
                 'en': CueTexts('Plant firmly on the ground', 'Plant firmly on the ground', 'Plant firmly on the ground'),
                 'hi': CueTexts('पैर जमीन पर मजबूती से रखें', 'पैर जमीन पर मजबूती से रखें', 'पैर जमीन पर मजबूती से रखें'),
-                'ta': CueTexts('காலarp உறுதியாக ஊன்றவும்', 'காலarp உறுதியாக ஊன்றவும்', 'காலarp உறுதியாக ஊன்றவும்')
+                'ta': CueTexts('காலை உறுதியாக ஊன்றவும்', 'காலை உறுதியாக ஊன்றவும்', 'காலை உறுதியாக ஊன்றவும்')
             },
             'contact': {
                 'en': CueTexts('Strike through the center of the ball', 'Strike through the center of the ball', 'Strike through the center of the ball'),

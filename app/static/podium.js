@@ -3,6 +3,7 @@
 let featuredSport = 'Tennis';
 let selectedRole = 'athlete';
 let showcaseTimer;
+let motionEvents;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const lineIcons = {
@@ -132,6 +133,7 @@ function authForm(destination) {
 }
 
 function setupShowcase(form, registering) {
+    motionEvents = new AbortController();
     const names = ['Tennis', ...sports.map(s => s.name).filter(name => name !== 'Tennis')];
     const stage = form.querySelector('.showcase');
     const gear = form.querySelector('.equipment');
@@ -153,8 +155,20 @@ function setupShowcase(form, registering) {
                 {opacity: 1, transform: 'none'},
             ], {duration: 550, easing: 'ease-out'});
         }
-        backdrop.replaceChildren();
-        if (sport !== 'Tennis') backdrop.append(image.cloneNode());
+        const scene = new Image();
+        scene.alt = '';
+        scene.src = sport === 'Tennis' ? '/static/sports/court.webp' : image.src;
+        scene.onload = () => {
+            if (!form.isConnected || featuredSport !== sport) return;
+            const previous = backdrop.lastElementChild;
+            backdrop.append(scene);
+            if (!previous || reducedMotion.matches) {
+                previous?.remove();
+                return;
+            }
+            const dissolve = scene.animate([{opacity: 0}, {opacity: 1}], {duration: 800});
+            dissolve.finished.then(() => previous.remove());
+        };
         stage.querySelector('h2').textContent = t(sport);
         stage.querySelector('.slide-index').textContent = [names.indexOf(sport) + 1, names.length]
             .map(value => String(value).padStart(2, '0')).join(' / ');
@@ -163,6 +177,7 @@ function setupShowcase(form, registering) {
         show(names[(names.indexOf(featuredSport) + delta + names.length) % names.length]);
     }
     function autoplay(on) {
+        backdrop.classList.toggle('moving', on);
         clearInterval(showcaseTimer);
         auto.innerHTML = symbol(on ? 'pause' : 'play');
         auto.setAttribute('aria-label', t(on ? 'Pause slideshow' : 'Play slideshow'));
@@ -180,6 +195,7 @@ function setupShowcase(form, registering) {
     auto.onclick = () => autoplay(!showcaseTimer);
     show(featuredSport);
     autoplay(!registering && !reducedMotion.matches);
+    reducedMotion.addEventListener('change', () => autoplay(false), {once: true, signal: motionEvents.signal});
     gear.onpointermove = event => {
         if (reducedMotion.matches) return;
         const rect = gear.getBoundingClientRect();
@@ -192,6 +208,7 @@ function setupShowcase(form, registering) {
 
 function sportHero(youth, passport) {
     return `<section class="sport-hero">
+        <img class="arena-photo" alt="">
         <div class="arena-top">
             ${workspaceLinks()}
             ${youth ? '' : `<button class="edit-athlete" data-action="profile">${symbol('edit')}${t('Edit profile')}</button>`}
@@ -202,7 +219,6 @@ function sportHero(youth, passport) {
             <a class="upload-link" href="#upload">${symbol('upload')}${t('Upload video')}</a>
         </div>
         <div class="arena-stage">
-            <img class="arena-gear" alt="">
             <div class="sport-switch">
                 <button data-cycle="-1" aria-label="${t('Previous sport')}">${symbol('previous')}</button>
                 <select id="hero-sport" aria-label="${t('Sport')}">${options(me.sport)}</select>
@@ -221,9 +237,9 @@ function updateSportHero(sport, list) {
     document.body.dataset.sport = sport;
     const image = new Image();
     image.alt = '';
-    image.className = 'arena-gear';
-    image.src = sportPhoto(sport, true);
-    root.querySelector('.arena-gear').replaceWith(image);
+    image.className = 'arena-photo';
+    image.src = sportPhoto(sport);
+    root.querySelector('.arena-photo').replaceWith(image);
     root.querySelector('#hero-sport').value = sport;
     updateLatestRecording(sport, list);
 }
@@ -237,3 +253,17 @@ function updateLatestRecording(sport, list) {
             <span>${t('Watch and improve')}<strong>${esc(recent.title)}</strong></span>${symbol('arrow')}</button>`
         : '';
 }
+
+
+// Use the pointer's position for depth without a continuous rendering loop.
+document.addEventListener('pointermove', event => {
+    if (reducedMotion.matches || event.pointerType !== 'mouse') return;
+    const hero = event.target.closest('.sport-hero');
+    if (!hero) return;
+    const plane = hero;
+    const box = plane.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width - .5;
+    const y = (event.clientY - box.top) / box.height - .5;
+    plane.style.setProperty('--shift-x', -24 * x + 'px');
+    plane.style.setProperty('--shift-y', -14 * y + 'px');
+});

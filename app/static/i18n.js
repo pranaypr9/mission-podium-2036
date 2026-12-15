@@ -1,6 +1,19 @@
 'use strict';
 
 const translations = {
+    "Check the support foot during the swing. If it shifts, rehearse the plant without the kick first.": ["स्विंग के दौरान सहारे वाले पैर को देखें। अगर वह खिसकता है तो पहले बिना किक के पैर जमाने का अभ्यास करें।", "வீச்சின்போது தாங்கும் பாதத்தைக் கவனியுங்கள். அது நகர்ந்தால் முதலில் உதைக்காமல் பாதத்தை ஊன்றிப் பழகுங்கள்."],
+    "Check the finish as the elbow angle changes. If the swing stops abruptly, rehearse a continuous shadow swing.": ["कोहनी का कोण बदलते समय स्विंग का अंत देखें। अगर स्विंग अचानक रुकता है तो बिना गेंद के लगातार स्विंग का अभ्यास करें।", "முழங்கை கோணம் மாறும்போது வீச்சின் முடிவைக் கவனியுங்கள். திடீரென நின்றால் பந்தின்றித் தடையின்றி வீசிப் பழகுங்கள்."],
+    "Compare this knee with the next step on the same side. If the rhythm breaks, repeat the start more slowly.": ["इसी तरफ़ के अगले कदम से घुटने की गति मिलाएँ। लय टूटे तो धीमी शुरुआत दोहराएँ।", "இதே பக்கத்தின் அடுத்த அடியுடன் முழங்கால் அசைவை ஒப்பிடுங்கள். சீரான வேகம் தவறினால் மெதுவாக மீண்டும் தொடங்குங்கள்."],
+    "Compare the knee and hip as you change height. If you lose balance, review the receiving position with your coach before adding load.": ["ऊँचाई बदलते समय घुटने और कूल्हे को देखें। संतुलन बिगड़े तो वज़न बढ़ाने से पहले कोच के साथ कैच की स्थिति जाँचें।", "உயரம் மாறும்போது முழங்காலையும் இடுப்பையும் ஒப்பிடுங்கள். சமநிலை தவறினால் எடையை அதிகரிக்கும் முன் பயிற்சியாளருடன் ஏற்கும் நிலையைச் சரிபாருங்கள்."],
+    "Check the first step after lowering. If you need a second step to balance, try a shorter solo entry.": ["नीचे झुकने के बाद पहला कदम देखें। संतुलन के लिए दूसरा कदम चाहिए तो अकेले छोटे कदम से प्रवेश का अभ्यास करें।", "கீழே இறங்கிய பின் முதல் அடியைப் பாருங்கள். சமநிலைக்கு இன்னொரு அடி தேவைப்பட்டால் தனியாகக் குறுகிய நுழைவை முயலுங்கள்."],
+    "Check the first step back from the lunge. If you need an extra step, shorten the reach and repeat.": ["लंज से वापसी का पहला कदम देखें। अतिरिक्त कदम लगे तो पहुँच कम करके दोहराएँ।", "முன்னே நீட்டிய பின் திரும்பும் முதல் அடியைக் கவனியுங்கள். கூடுதல் அடி தேவைப்பட்டால் தூரத்தைக் குறைத்து மீண்டும் முயலுங்கள்."],
+    "Check the other hand as this elbow moves. If it drops, pause a slow shadow jab and reset the guard.": ["इस कोहनी की गति के साथ दूसरा हाथ देखें। वह नीचे आए तो धीमे शैडो जैब में रुककर गार्ड फिर बनाएँ।", "இந்த முழங்கை நகரும்போது மற்ற கையைப் பாருங்கள். அது கீழே சென்றால் மெதுவான நிழல் ஜாப்பை நிறுத்திக் காப்பு நிலைக்குத் திரும்புங்கள்."],
+    "Before": ["पहले", "முன்"],
+    "Moment": ["इस पल", "தருணம்"],
+    "After": ["बाद में", "பின்"],
+    "{joint} opened by {delta}° from {start} to {end} s.": ["{joint} का कोण {start} से {end} सेकंड में {delta}° बढ़ा।", "{joint} கோணம் {start} முதல் {end} வினாடிக்குள் {delta}° அதிகரித்தது."],
+    "{joint} bent by {delta}° from {start} to {end} s.": ["{joint} का कोण {start} से {end} सेकंड में {delta}° घटा।", "{joint} கோணம் {start} முதல் {end} வினாடிக்குள் {delta}° குறைந்தது."],
+    "Tap a time to inspect the joint. Camera angles are estimates, not target values.": ["जोड़ देखने के लिए समय चुनें। कैमरे से मिले कोण अनुमान हैं, लक्ष्य नहीं।", "மூட்டைப் பார்க்க நேரத்தைத் தேர்ந்தெடுங்கள். கேமராவில் தெரியும் கோணங்கள் மதிப்பீடுகள் மட்டுமே, இலக்குகள் அல்ல."],
     'Select the role linked to this account.': ['अपने खाते से जुड़ी भूमिका चुनें।', 'உங்கள் கணக்குடன் இணைந்த பங்கைத் தேர்ந்தெடுக்கவும்.'],
     'Sign up': ['साइन अप', 'பதிவு செய்க'],
     'Who are you?': ['आप कौन हैं?', 'நீங்கள் யார்?'],

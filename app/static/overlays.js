@@ -43,11 +43,13 @@ class OverlayRenderer {
 
   drawAngleArc(kpA, kpB, kpC, options = {}) {
     const { color = 'green', radius = 30 } = options;
-    const angle = this.calculateAngle(kpA, kpB, kpC);
+    if (this.calculateAngle(kpA, kpB, kpC) === null) return;
+    const start = Math.atan2(kpA.y - kpB.y, kpA.x - kpB.x);
+    const end = Math.atan2(kpC.y - kpB.y, kpC.x - kpB.x);
 
     this.ctx.beginPath();
     this.ctx.arc(
-      kpB.x, kpB.y, radius, Math.PI - angle / 2, Math.PI + angle / 2
+      kpB.x, kpB.y, radius, start, end, Math.sin(end - start) < 0
     );
     this.ctx.strokeStyle = color;
     this.ctx.lineWidth = 2;
@@ -62,6 +64,7 @@ class OverlayRenderer {
     const dotProduct = vectorBA.x * vectorBC.x + vectorBA.y * vectorBC.y;
     const magnitudeBA = Math.sqrt(vectorBA.x ** 2 + vectorBA.y ** 2);
     const magnitudeBC = Math.sqrt(vectorBC.x ** 2 + vectorBC.y ** 2);
+    if (!magnitudeBA || !magnitudeBC) return null;
     const cosTheta = dotProduct / (magnitudeBA * magnitudeBC);
     const angle = Math.acos(Math.min(Math.max(cosTheta, -1), 1));
     return angle;

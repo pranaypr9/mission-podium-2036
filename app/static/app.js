@@ -89,6 +89,7 @@ function updateNav() {
         : '';
     nav.innerHTML += `<label class="language-picker"><span>${t('Language')}</span><select id="language"
         aria-label="${t('Language')}">${choiceOptions({en: 'English', hi: 'हिन्दी', ta: 'தமிழ்'}, locale)}</select></label>`;
+    experienceNav();
     document.querySelector('#language').onchange = event => {
         setLocale(event.target.value);
         refreshChrome();
@@ -121,10 +122,15 @@ function stopPoll() {
 async function go(destination) {
     stopPoll();
     clearInterval(showcaseTimer);
+    motionEvents?.abort();
     page = destination;
     document.body.classList.toggle('guest', !me);
+    sportsBackdrop(Boolean(me));
     document.body.dataset.sport = me?.sport || featuredSport;
     updateNav();
+    const loading = me && setTimeout(() => {
+        if (page === destination) root.classList.add('pending-view');
+    }, 240);
     try {
         if (!me && (page === 'login' || page === 'register')) authForm(page);
         else if (!me) return go('login');
@@ -148,6 +154,9 @@ async function go(destination) {
         if (page !== destination) return;
         root.innerHTML = `<div class="card"><h2>${t('Unable to load')}</h2><p class="error">${esc(error.message)}</p>
             ${btn('Return to workspace', 'workspace')}</div>`;
+    } finally {
+        clearTimeout(loading);
+        if (page === destination) root.classList.remove('pending-view');
     }
 }
 
@@ -255,6 +264,7 @@ async function athleteWorkspace() {
         };
     }
     guide();
+    bindExperience();
     form.onsubmit = event => {
         event.preventDefault();
         const data = new FormData(form);
@@ -283,15 +293,23 @@ function renderVideos(list, onRefresh) {
         ${badge(video.status)}
         <button type="button" data-action="report:${esc(video.id)}" aria-label="${t('Open report')} · ${esc(video.title)}" title="${t('Open report')}">${symbol('arrow')}</button></div>`).join('') : `<div class="empty">${t('No recordings yet. Upload a video to begin.')}</div>`;
     if (list.some(video => ['queued', 'processing'].includes(video.status))) {
-        poll = setTimeout(async () => {
+        let failures = 0;
+        async function refresh() {
+            if (page !== 'workspace' || !el.isConnected) return;
             try {
                 const latest = await api('/videos');
                 if (page === 'workspace' && el.isConnected) {
                     onRefresh(latest);
                     renderVideos(latest, onRefresh);
                 }
-            } catch (error) { notice(error.message); }
-        }, 2500);
+            } catch (error) {
+                if (page !== 'workspace' || !el.isConnected) return;
+                if (!failures) notice(error.message);
+                if (++failures <= 4) poll = setTimeout(refresh, 2500 * 2 ** failures);
+                else notice(t('Unable to load') + '. ' + t('Refresh'));
+            }
+        }
+        poll = setTimeout(refresh, 2500);
     }
 }
 
@@ -570,7 +588,7 @@ document.addEventListener('click', async event => {
     finally { button.disabled = false; }
 });
 
-(async () => {
+document.addEventListener('DOMContentLoaded', async () => {
     refreshChrome();
     try {
         sports = await api('/sports');
@@ -580,7 +598,7 @@ document.addEventListener('click', async event => {
     } catch {
         root.textContent = t('Unable to reach the server. Reload to try again.');
     }
-})();
+});
 
 function openStartPage() {
     const passport = new URLSearchParams(location.search).get('passport');

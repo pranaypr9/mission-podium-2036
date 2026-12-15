@@ -1,0 +1,177 @@
+/* Pearl, ink and champagne. Keep the login composition and native controls. */
+:root { --ink: #191a18; --pearl: #f5f4f0; --gold: #f3d6a0; --line: #deddd7; }
+.brand { font-weight: 480; letter-spacing: -.04em; }
+.podium-mark { background: linear-gradient(115deg, #816131, #dabb80 42%, #9a7038); }
+.guest .podium-mark { background: linear-gradient(130deg, white 18%, var(--gold) 70%, #fff8df); }
+.guest .language-picker select { background-color: #11120f59; border-color: #ffffff70; }
+.court { overflow: hidden; }
+.court img { position: absolute; inset: 0; }
+.court::after {
+    background: radial-gradient(ellipse at 48% 40%, transparent 34%, #0c0d0b42 90%),
+        linear-gradient(#100f0ac4, #16140e28 28%, #1a15091a 75%, #0d0d0aaa);
+}
+#auth section {
+    box-shadow: 0 18px 52px -18px #100f0a69, 0 2px 8px #13120f14, inset 0 1px 0 #ffffffe8;
+}
+#auth .credentials {
+    background: linear-gradient(125deg, #fffdf3dc 0%, #faf8f0b9 64%, #fffdf5c9);
+    border-color: #ffffff9c;
+    backdrop-filter: blur(34px) saturate(.65);
+}
+#auth.signup .credentials { background-color: #fffff988; }
+.auth-field { background: #ffffff72; border-color: #ffffffa6; box-shadow: inset 0 1px 3px #332d1910; }
+.auth-field:focus-within { background: #fffffff2; outline: 2px solid #856836; outline-offset: 2px; }
+.recovery summary { font-size: .93rem; text-decoration-color: #211f1a70; text-underline-offset: 4px; }
+.toggle-auth,.field-icon { box-shadow: 0 3px 10px #2521110b, 0 1px 2px #2521110a; }
+.identity { background: linear-gradient(#fff 33%, #faf9f6); }
+.equipment::after {
+    background: linear-gradient(118deg,#f1f0ec88, #ffffff1a 58%, #f1f0eb70);
+    box-shadow: inset -1px 0 0 #ffffff9c;
+}
+.role-grid label { border-color: #d1d0cb; background: #ffffff80; }
+.role-grid label:hover { border-color: #a68b5b; background: #f9f4e9; }
+.role-grid label:has(:checked), #auth button[type=submit] {
+    background: linear-gradient(125deg,#32332e,#131411 76%);
+    box-shadow: inset 0 1px 1px #ffffff38, 0 5px 14px #1d1c191a;
+}
+.role-grid label:has(:checked)::after { background: var(--gold); }
+#auth button[type=submit] svg { color: var(--gold); }
+.showcase::after { background: linear-gradient(90deg,#090b0df5,#10111583 46%,transparent 82%); }
+.slide-index { color: #f9e3bc; font-variant-numeric: tabular-nums; letter-spacing: .13em; font-size: .84rem; font-weight: 500; }
+.showcase button { border-color: #ffffff75; backdrop-filter: blur(8px); }
+.showcase button:hover { background: var(--gold); color: var(--ink); }
+.showcase h2 { overflow-wrap: anywhere; }
+
+/* Animated sports typography behind signed-in views. */
+.guest .track-light { display: none; }
+body:not(.guest) {
+    isolation: isolate; color: var(--ink); --green: var(--ink); --muted: #5c5c55;
+    background: #f3f2ee;
+}
+.track-light {
+    position:fixed; inset:0; pointer-events:none; z-index:-1;
+    background:#f5f3ed; overflow:hidden; contain:strict;
+}
+.sports-tunnel { width:100%; height:100%; display:block }
+#background-motion { padding: 4px 8px; background: transparent; color: inherit; font-size: inherit; text-decoration: underline; }
+body:not(.guest) footer { background: #faf9f5ed; align-items: center; }
+@media (prefers-reduced-motion: reduce) {
+    #background-motion { display: none; }
+}
+@media print { .track-light,#background-motion { display: none; } }
+body:not(.guest) header {
+    background: #fffefaed; border-bottom: 1px solid #201e1817;
+    box-shadow: 0 3px 24px #372f1d06; padding-bottom: 14px;
+}
+body:not(.guest) .podium-mark { background: linear-gradient(120deg,#6f5327,#cb9c54 48%,#795322); }
+.net-links button,.arena-nav button.ghost { color: #44443f; }
+.net-links button:hover,.net-links button[aria-current],.arena-nav button.ghost:hover,
+body:not(.guest) nav .secondary,.network button.secondary,.comments,.chat p,.alert,
+.panel-icon,.library .panel-icon,.recording-row button,#upload input[type=file]::file-selector-button {
+    background: #efeee9; color: #292923;
+}
+.net-links button[aria-current] { box-shadow: inset 0 -2px #bc924e; background: #f6efdf; }
+.net-avatar,.composer:not([open]),.report-heading,.tile-map {
+    background: linear-gradient(119deg, #101211 10%, #343631 70%, #574c38);
+}
+.net-name span,.network .net-name span { color: #885d1f; }
+.network .net-name,.network p,.social-card p,.network small,.post-tools button { color: inherit; }
+.card,.social-card,.arena-nav,.recordings-panel .card {
+    border: 1px solid #24211512; box-shadow: 0 12px 32px -20px #34291538, inset 0 1px #fff;
+}
+.recordings-panel .upload-card { background: linear-gradient(120deg, #fffcf4, #f9f6ef); }
+#upload input:not([type=checkbox]),#upload select { border-color: var(--line); }
+.card :is(input,textarea,select):focus-visible { outline: 2px solid #946b2a; outline-offset: 2px; }
+.sport-card.selected,.profile-photo.placeholder,.step-dot.complete,.unit-field b {
+    background: #f5eee1; border-color: #b29665; color: #422f13;
+}
+.step-dot.active,.active { background: var(--ink) !important; }
+.workspace-heading h2,.report-heading h2,.network h1,.join h1 { font-weight: 390; letter-spacing: -.045em; }
+.workspace-heading .subnav button { border-color: #29272018; }
+.report-heading { box-shadow: 0 14px 30px -20px #18150985; }
+
+/* Full-width sport photography with a separate layer for legibility. */
+.sport-hero {
+    box-shadow: 0 22px 44px -24px #211c12a1;
+    row-gap: clamp(24px,3vw,48px);
+}
+.arena-photo,.sport-hero::before {
+    position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2;
+    object-fit: cover; object-position: 68% 36%; pointer-events: none;
+}
+.sport-hero::before {
+    content: ""; z-index: -1;
+    background: linear-gradient(90deg, #090b0cf2, #1113149c 36%, transparent 75%),
+        linear-gradient(#070809a3, transparent 33%, transparent 53%, #07090ada);
+}
+.arena-top .subnav button:hover,.sport-switch,.latest button,.athlete-id .mobile-edit,
+.athlete-id .passport-meta span,.arena-top .edit-athlete {
+    background: #17181666; backdrop-filter: blur(16px); border: 1px solid #ffffff47;
+}
+.arena-top .subnav [data-action=workspace],.upload-link { color: #171712; background: #fffcf4; }
+.upload-link { background: var(--gold); }
+.arena-intro { grid-column: 1/-1; max-width: 55%; }
+.sport-hero h1 { font-size: clamp(48px,5.2vw,84px); max-width: 10em; font-weight: 370; }
+.athlete-id .passport-photo { background: #fff4df; color: #453319; }
+.arena-stage { grid-row: 3; grid-column: 2; justify-self: end; }
+.arena-summary { grid-row: 3; grid-column: 1; display: flex; align-items: center; gap: 6%; padding: 0; background: none; }
+.arena-summary > :is(a,div) { color: #edeae3; font-size: 14px; }
+.arena-summary strong { font-size: 36px; color: white; }
+.latest { max-width: min(310px,38%); }
+.latest strong { font-size: 16px; }
+@media (min-width:701px) and (max-width:940px) {
+    .arena-summary { row-gap: 12px; }
+    .latest { max-width: 100%; flex-basis: 100%; }
+}
+@media (max-width:700px) {
+    .sport-hero { row-gap: 16px; }
+    .sport-hero::before { background: linear-gradient(#090a0bee, #090a0b91 30%, transparent 53%, #080a0af5 89%); }
+    .sport-hero h1 { max-width: none; font-size: clamp(28px,7vw,42px); }
+    .arena-stage { display: grid; justify-content: center; align-items: end; min-height: 185px; }
+    .arena-photo { object-position: 76% center; }
+    .arena-summary { gap: 12px; padding: 0 4px; }
+    .arena-summary > :is(a,div) { font-size: 12px; }
+    .arena-summary strong { font-size: 27px; }
+    .latest { max-width: 100%; }
+    .latest strong { font-size: 15px; }
+    .arena-top .subnav button { background-color: #1516146e; }
+    .arena-top .subnav [data-action=workspace] { background: #fff9eb; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .court.moving img { animation: court-glide 18s ease-in-out infinite alternate; }
+    .arena-photo {
+        translate: var(--shift-x,0) var(--shift-y,0);
+        transition: translate 1.35s cubic-bezier(.18,.65,.2,1);
+    }
+    .arena-photo { scale: 1.055; animation: reveal-sport 4.8s cubic-bezier(.18,.65,.2,1); }
+    .showcase img { animation: reveal-sport 1.2s ease-out; }
+    .role-grid label,.auth-field,button,.upload-link,#auth button[type=submit] svg {
+        transition: background-color .22s, border-color .22s, box-shadow .22s, transform .25s, filter .25s;
+    }
+    #auth button[type=submit]:hover svg { transform: translateX(4px); }
+    .upload-link:hover,#auth button[type=submit]:hover { transform: translateY(-2px); }
+    .guest #auth,.workspace-heading,.report-heading { animation: settle .55s ease-out; }
+}
+@keyframes court-glide { from { transform: scale(1.025); } to { transform: scale(1.12) translate(-1%,1%); } }
+@keyframes reveal-sport { from { transform: scale(1.085); opacity: .35; } }
+@keyframes settle { from { opacity: .45; transform: translateY(8px); } }
+
+.coach-lab,.clip-tip { background: #f7f3e9; color: var(--ink); }
+.coach-lab p { color: #494740; }
+.joint-window { background: #1b1c19; color: #fffaf1; border-radius: 18px; padding: 16px; }
+.joint-window > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 14px 0; }
+.joint-window button {
+    padding: 10px 3px; display: grid; gap: 3px; border-radius: 12px;
+    background: #ffffff10; color: white; font-size: 13px; overflow-wrap: anywhere;
+}
+.joint-window button:is(:hover,[aria-pressed=true]) { background: var(--gold); color: var(--ink); }
+.joint-window b { font-size: clamp(18px,1.7vw,26px); font-variant-numeric: tabular-nums; }
+.joint-window small { color: #deddd6; }
+
+.coach-lab details { border-color: var(--line); }
+.road-panel::before { background: linear-gradient(95deg,#11120f 3%,#24251ecc 45%,transparent); }
+.arena-picker,.ghost-stage,.reel-deck { background: var(--ink); }
+.feed-tabs button[aria-pressed=true],.network .feed-tabs button.selected { background: var(--ink); color: white; }
+@media (prefers-reduced-motion: reduce) {
+    .equipment img { transition: none; }
+}

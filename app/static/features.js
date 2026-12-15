@@ -64,6 +64,11 @@ async function trainingPage() {
     const dayInput = `type="date" min="1900-01-01" max="${here}" value="${here}" required`;
     const plan = data.coach;
     root.innerHTML = workspaceHead('Training centre', 'Private coaching, training and recovery records.') + `
+        <section class="card section" id="week-panel">
+            <div class="row between"><h3>${t('Last 7 days')}</h3><select aria-label="Training sport"></select></div>
+            <div class="week-content"><div><strong class="week-total"></strong><span class="week-streak"></span></div>
+            <div><div class="week-bars"></div><output></output></div><div class="week-ring"></div></div>
+        </section>
         <section class="card section stack">
             <div><h3>${t('AI personal coach')}</h3>
             <p class="small">${t('Your goal, pose observations and logs determine the next review task.')}</p></div>
@@ -119,6 +124,7 @@ async function trainingPage() {
             <section class="card"><h3>${t('Recovery history')}</h3>${history(data.recovery, recoveryRow)}</section>
         </div>`;
 
+    weeklyPanel(data);
     const goal = document.querySelector('#coach-goal');
     goal.onsubmit = event => {
         event.preventDefault();
@@ -143,7 +149,11 @@ async function trainingPage() {
                 day: form.day, sport: form.sport, activity: form.activity, seconds,
                 distance_m: form.distance_m ? Number(form.distance_m) : null, rpe: Number(form.rpe),
             });
-            notice(t('Session saved.'));
+            const prior = data.sessions.filter(r=>r.activity===form.activity && r.sport===form.sport && r.distance_m===Number(form.distance_m));
+            if (form.distance_m && prior.length && prior.every(r=>r.seconds>seconds)) {
+                notice('Personal best! ' + duration(seconds) + ' for ' + form.distance_m + ' m');
+                document.querySelector('#notice').animate([{scale:.92},{scale:1.05},{scale:1}],{duration:reducedMotion.matches?0:500});
+            } else notice(t('Session saved.'));
             await trainingPage();
         });
     };

@@ -18,4 +18,4 @@ async def get_sport_config(sport_id: str):
 async def get_movenet_model(variant: str):
     if variant not in ("thunder", "lightning"):
         raise HTTPException(404, "Model variant not found")
-    return {"status": "serving", "variant": variant}
+    return {"status": "unavailable", "available": False, "variant": variant}

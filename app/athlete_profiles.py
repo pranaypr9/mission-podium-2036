@@ -77,13 +77,13 @@ def age_from_birth(date_of_birth):
         birth = date.fromisoformat(date_of_birth)
         today = date.today()
         return today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 def load_sport_profiles(raw):
     try:
         value = json.loads(raw or "{}")
-        return value if isinstance(value, dict) else {}
+        return {k:v for k,v in value.items() if isinstance(v,dict)} if isinstance(value,dict) else {}
     except (json.JSONDecodeError, TypeError):
         return {}
 
@@ -102,6 +102,8 @@ def validate_sport_profile(sport, data):
             if not field.get("optional") and key not in ("secondary_event",):
                 raise ValueError(f"{field['label']} is required.")
             continue
+        if isinstance(value, (dict, list, bool)):
+            raise ValueError(f"{field['label']} is invalid.")
         if field["type"] in ("choice", "athletics_discipline", "athletics_event"):
             if field["type"] == "athletics_discipline":
                 if value not in ATHLETICS_EVENTS:
@@ -115,9 +117,9 @@ def validate_sport_profile(sport, data):
         if field["type"] == "number":
             try:
                 number = float(value)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 raise ValueError(f"{field['label']} must be a number.")
-            if number < field["min"] or number > field["max"]:
+            if not field["min"] <= number <= field["max"]:
                 raise ValueError(f"{field['label']} is outside the allowed range.")
             value = number
         if field["type"] == "dynamic_measure":

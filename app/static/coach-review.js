@@ -11,12 +11,12 @@ export class CoachReviewUI {
 
     async init() {
         const response = await fetch(`/api/coach-review/${this.token}`);
+        if (!response.ok) throw new Error('Review unavailable');
         const data = await response.json();
         this.originalClips = data.originalClips || [];
         this.newClips = data.newClips || [];
 
         this.renderComparisonWithComparisonFeatures();
-        this.setupSync();
     }
 
     /**
@@ -94,69 +94,65 @@ export class CoachReviewUI {
             overlay.dataset.clipIndex = index;
             overlay.innerHTML = `
                 <div class="cue-info">
-                    <span class="cue-moment">${clip.moment || `Clip ${index + 1}`}</span>
-                    <button class="toggle-cue-btn tiny-btn">View</button>
+                    <span class="cue-moment"></span>
+                    <button type="button" class="toggle-cue-btn tiny-btn">View</button>
                 </div>
             `;
-            overlay.addEventListener('click', (e) => {
-                if (e.target.className === 'toggle-cue-btn') return;
-                this.showClipDetails(clip, index);
-            });
+            overlay.querySelector('.cue-moment').textContent = clip.moment || 'Clip ' + (index + 1);
+            overlay.addEventListener('click', () => this.showClipDetails(clip, index));
             container.appendChild(overlay);
         });
     }
 
     showClipDetails(clip, index) {
         const metrics = this.computeMetrics(clip);
-        this.metricPanel.innerHTML = `
-            <div class="metric-grid">
-                <div class="metric-card">
-                    <h4>Angle Diff</h4>
-                    <p>${metrics.angleDiff.toFixed(2)}°</p>
-                </div>
-                <div class="metric-card">
-                    <h4>Velocity Diff</h4>
-                    <p>${metrics.velocityDiff.toFixed(2)} px/s</p>
-                </div>
-                <div class="metric-card">
-                    <h4>Frame Diff</h4>
-                    <p>${metrics.frameDiff} frames</p>
-                </div>
-            </div>
-        `;
+        const grid = document.createElement('div');
+        grid.className = 'metric-grid';
+        for (const [label, value, unit] of [
+            ['Angle Diff', metrics.angleDiff, ' degrees'],
+            ['Velocity Diff', metrics.velocityDiff, ' px/s'],
+            ['Frame Diff', metrics.frameDiff, ' frames'],
+        ]) {
+            const card = document.createElement('div');
+            card.className = 'metric-card';
+            const heading = document.createElement('h4');
+            heading.textContent = label;
+            const detail = document.createElement('p');
+            detail.textContent = value === null ? 'Unavailable' : value + unit;
+            card.append(heading, detail);
+            grid.append(card);
+        }
+        this.metricPanel.replaceChildren(grid);
     }
 
     computeMetrics(clip) {
-        // Placeholder metric computation - in a real system this would
-        // compare pose keypoints between original and new attempts
+        // Only display measured differences supplied for this clip.
+        const {angleDiff, velocityDiff, frameDiff} = clip.metrics || {};
         return {
-            angleDiff: Math.random() * 30,
-            velocityDiff: Math.random() * 50,
-            frameDiff: Math.floor(Math.random() * 10)
+            angleDiff: Number.isFinite(angleDiff) ? Number(angleDiff.toFixed(2)) : null,
+            velocityDiff: Number.isFinite(velocityDiff) ? Number(velocityDiff.toFixed(2)) : null,
+            frameDiff: Number.isInteger(frameDiff) ? frameDiff : null,
         };
     }
 
     setupSync() {
         if (!this.originalVideo || !this.newVideo) return;
 
-        this.originalVideo.addEventListener('play', () => this.syncVideos());
-        this.originalVideo.addEventListener('pause', () => this.syncVideos());
-        this.originalVideo.addEventListener('seeked', () => this.syncVideos());
-
-        this.newVideo.addEventListener('play', () => this.syncVideos());
-        this.newVideo.addEventListener('pause', () => this.syncVideos());
-        this.newVideo.addEventListener('seeked', () => this.syncVideos());
+        for (const source of [this.originalVideo, this.newVideo]) {
+            for (const event of ['play', 'pause', 'seeked']) {
+                source.addEventListener(event, () => this.syncVideos(source, event));
+            }
+        }
     }
 
-    syncVideos() {
-        if (!this.newVideo) return;
-
-        this.newVideo.currentTime = this.originalVideo.currentTime;
-        if (this.originalVideo.paused) {
-            this.newVideo.pause();
-        } else {
-            this.newVideo.play().catch(() => {});
-        }
+    syncVideos(source = this.originalVideo, event = 'play') {
+        const target = source === this.originalVideo ? this.newVideo : this.originalVideo;
+        if (!source || !target) return;
+        const time = Math.min(source.currentTime, target.duration || Infinity);
+        if (Math.abs(target.currentTime - time) > .05) target.currentTime = time;
+        if (event === 'seeked') return;
+        if (source.paused) target.pause();
+        else if (target.paused && time < target.duration) target.play().catch(() => {});
     }
 
     setupEventListeners() {

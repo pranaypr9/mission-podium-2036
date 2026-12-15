@@ -1,6 +1,6 @@
 export class AttemptStorage {
     constructor() {
-        this.attempts = new Map(); // Key: `${athleteId}-${sport}`, Value: { athleteId, sport, timestamp, clips: [] }
+        this.attempts = new Map(); // Key: JSON.stringify([athleteId, sport]), Value: { athleteId, sport, timestamp, clips: [] }
     }
 
     /**
@@ -12,7 +12,7 @@ export class AttemptStorage {
      * @param {string} [options.token] - Review token
      */
     storeAttempt({ athleteId, sport, clips, token }) {
-        const key = `${athleteId}-${sport}`;
+        const key = JSON.stringify([athleteId, sport]);
 
         const attemptData = {
             athleteId,
@@ -38,7 +38,7 @@ export class AttemptStorage {
      * @returns {Array} Array of attempt objects
      */
     getAttempts(athleteId, sport) {
-        const key = `${athleteId}-${sport}`;
+        const key = JSON.stringify([athleteId, sport]);
         return this.attempts.get(key) || [];
     }
 
@@ -60,7 +60,7 @@ export class AttemptStorage {
     getAllKeys() {
         const keys = [];
         this.attempts.forEach((_, key) => {
-            const [athleteId, sport] = key.split('-');
+            const [athleteId, sport] = JSON.parse(key);
             keys.push({ athleteId, sport });
         });
         return keys;
@@ -74,11 +74,13 @@ export class AttemptStorage {
      * @returns {Object|null} Removed attempt or null if not found
      */
     removeAttempt(athleteId, sport, index) {
-        const key = `${athleteId}-${sport}`;
+        const key = JSON.stringify([athleteId, sport]);
         const attempts = this.attempts.get(key);
-        if (!attempts || index < 0 || index >= attempts.length) return null;
+        if (!attempts || !Number.isInteger(index) || index < 0 || index >= attempts.length) return null;
 
-        return this.attempts.get(key).splice(index, 1)[0];
+        const [removed] = attempts.splice(index, 1);
+        if (!attempts.length) this.attempts.delete(key);
+        return removed;
     }
 
     /**
@@ -87,7 +89,7 @@ export class AttemptStorage {
      * @param {string} sport - Sport name
      */
     clearAttempts(athleteId, sport) {
-        const key = `${athleteId}-${sport}`;
+        const key = JSON.stringify([athleteId, sport]);
         this.attempts.delete(key);
     }
 

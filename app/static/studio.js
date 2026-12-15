@@ -33,13 +33,30 @@ function reviewLab(record) {
     root.querySelector('.report-heading').after(lab);
     lab.querySelectorAll('[data-jump]').forEach(button=>button.onclick=()=>{
         const player=root.querySelector('#report-recording');
-        player.pause();
-        player.currentTime=Number(button.dataset.jump);
+        const seconds = Number(button.dataset.jump);
+        if (detected.length) {
+            player.dispatchEvent(new CustomEvent('inspect-moment', {detail: seconds}));
+        } else {
+            player.pause();
+            player.currentTime = seconds;
+        }
         player.scrollIntoView({block:'center'});
     });
     function answer(question) {
         const query=question.toLowerCase();
-        const joints=Object.keys(jointLabels).filter(key=>query.includes(key.split('_').pop()) &&
+        const selected = root.querySelector('[data-clip][aria-pressed="true"]');
+        const measured = detected.filter(moment=>moment.observation);
+        if (selected) {
+            const current = detected[Number(selected.dataset.clip)];
+            if (current?.observation) measured.unshift(...measured.splice(measured.indexOf(current), 1));
+        }
+        if (/fix|improve|correct|focus|review|work on|drill/.test(query) && !/camera|lighting|setup/.test(query)) {
+            const relevant = measured.find(({observation:{joint}}) =>
+                (!/knee|elbow|hip|shoulder|ankle/.test(query) || query.includes(joint.split('_')[1])) &&
+                (!/left|right/.test(query) || query.includes(joint.split('_')[0])));
+            if (relevant) return [measuredCue(relevant),t(checksBySport[record.sport]),t(clipCues[record.sport][2])].join(' ');
+        }
+        const joints=Object.keys(jointLabels).filter(key=>key.includes('_')).filter(key=>query.includes(key.split('_').pop()) &&
             (!query.includes('left')||key.startsWith('left')) && (!query.includes('right')||key.startsWith('right')));
         if (joints.length) return joints.map(key=>{
             const samples=result.samples.filter(s=>Number.isFinite(s[key]));
